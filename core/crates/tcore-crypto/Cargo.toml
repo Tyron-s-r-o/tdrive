@@ -31,7 +31,7 @@ bip39 = { version = "3.0", default-features = false, features = ["zeroize"], opt
 proptest = "1.12"
 hex = "0.4"
 # The version opaque-ke 4.0.1 links, so the known-answer test pins the code that runs.
-argon2 = { version = "0.5.3", default-features = false, features = ["alloc"] }
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 
 [features]
 default = ["recovery"]
