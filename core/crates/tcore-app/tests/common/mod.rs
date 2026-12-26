@@ -68,6 +68,27 @@ pub fn scratch(tag: &str) -> PathBuf {
     d
 }
 
+/// A free localhost port for a server that is started a moment later. Taken below the ranges
+/// the systems use for outgoing connections (Linux from 32768, macOS from 49152) and never given
+/// twice in one process: a port from `bind(":0")` can be taken by any connection made before the
+/// server binds it.
+pub async fn free_port() -> u16 {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    const FIRST: u32 = 20_000;
+    const COUNT: u32 = 12_000;
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    // Test programs that run side by side start at different places.
+    let start = std::process::id().wrapping_mul(97) % COUNT;
+    for _ in 0..COUNT {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let port = u16::try_from(FIRST + (start + n) % COUNT).unwrap();
+        if TcpListener::bind(("127.0.0.1", port)).await.is_ok() {
+            return port;
+        }
+    }
+    panic!("no free port");
+}
+
 /// A running `tdrive-server`.
 pub struct TestServer {
     pub port: u16,
@@ -94,11 +115,9 @@ impl TestServer {
     pub async fn start_with(env: &[(&str, &str)]) -> Self {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("servers").join(unique());
         std::fs::create_dir_all(&dir).unwrap();
-        let port = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
-        let gateway_port =
-            TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
-        let share_port =
-            TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+        let port = free_port().await;
+        let gateway_port = free_port().await;
+        let share_port = free_port().await;
         let mut s = Self {
             port,
             gateway_port,

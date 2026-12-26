@@ -69,9 +69,25 @@ pub fn email() -> String {
     format!("t-{}@example.org", unique())
 }
 
-/// A free localhost port (bound and released; good enough for tests).
+/// A free localhost port for a server that is started a moment later. Taken below the ranges
+/// the systems use for outgoing connections (Linux from 32768, macOS from 49152) and never given
+/// twice in one process: a port from `bind(":0")` can be taken by any connection made before the
+/// server binds it.
 pub async fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port()
+    use std::sync::atomic::{AtomicU32, Ordering};
+    const FIRST: u32 = 20_000;
+    const COUNT: u32 = 12_000;
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    // Test programs that run side by side start at different places.
+    let start = std::process::id().wrapping_mul(97) % COUNT;
+    for _ in 0..COUNT {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let port = u16::try_from(FIRST + (start + n) % COUNT).unwrap();
+        if TcpListener::bind(("127.0.0.1", port)).await.is_ok() {
+            return port;
+        }
+    }
+    panic!("no free port");
 }
 
 /// A running `tdrive-server` process.
