@@ -577,7 +577,5 @@ fn earliest_retry(state: &LaneState) -> (Option<Instant>, Option<StoreError>) {
 
 /// Reserves one stream on `c` if it carries fewer than `cap`.
 fn try_reserve(c: &Conn, cap: usize) -> bool {
-    c.active
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < cap).then_some(n + 1))
-        .is_ok()
+    c.active.try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < cap).then_some(n + 1)).is_ok()
 }

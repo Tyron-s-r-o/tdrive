@@ -449,7 +449,7 @@ mod tests {
             self.loads.fetch_add(1, Ordering::SeqCst);
             let spare = self
                 .ok_reads
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
                 .is_ok();
             if self.failing.load(Ordering::SeqCst) && !spare {
                 return Err(SessionStoreError("errSecInteractionNotAllowed".into()));

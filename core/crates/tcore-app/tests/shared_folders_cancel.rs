@@ -26,7 +26,12 @@ use tcore_store::testing::LocalSshd;
 
 const PW: &str = "correct horse battery staple";
 const WAIT: Duration = Duration::from_secs(90);
-const CHECKED: FolderSource = FolderSource { rule: SourceRule::NoSymlinks, checked: true };
+/// What an AI job's upload uses. The rule about symlinks exists on Apple platforms only; the rest of
+/// a checked upload is the same everywhere.
+const CHECKED: FolderSource = FolderSource {
+    rule: if cfg!(target_vendor = "apple") { SourceRule::NoSymlinks } else { SourceRule::Any },
+    checked: true,
+};
 const SEG: u64 = 8 << 20;
 
 /// A journal file kept aside: its path and bytes.
