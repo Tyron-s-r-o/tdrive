@@ -6,7 +6,7 @@
 # Run it with server/deploy/docker-compose.yml. After changing a COPY line or a dependency on core/:
 # server/scripts/check-docker-context.sh builds from what is copied here, without Docker.
 
-FROM rust:1.98-slim-trixie AS build
+FROM rust:1.99-slim-trixie AS build
 # aws-lc-sys (TLS, APNs signing, SSH) builds C code; cmake and clang cover its build modes.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends cmake clang \
