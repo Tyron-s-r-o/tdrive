@@ -19,7 +19,7 @@ tcore-store = { workspace = true, optional = true }
 tcore-transfer = { workspace = true, optional = true }
 # SQLite: rusqlite (MIT) with the SQLite amalgamation compiled in ("bundled", public domain).
 # No default features: they pull a wasm backend and the statement cache is enabled explicitly.
-rusqlite = { version = "0.40.2", default-features = false, features = ["bundled", "cache", "backup"], optional = true }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "backup"], optional = true }
 # Unicode NFC for name comparison (MIT OR Apache-2.0).
 unicode-normalization = "0.1.25"
 

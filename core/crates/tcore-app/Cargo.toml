@@ -41,7 +41,7 @@ tcore-store = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "process", "macros", "net", "io-util"] }
 # Tests that edit the test server's database behind its back (a malicious server):
 # `tests/shared_albums_adversarial.rs`. The version tcore-meta already links.
-rusqlite = { version = "0.40.2", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 
 [features]
 # Cheap OPAQUE key stretching for tests (`ProfileConfig::insecure_ksf_for_tests`). Never in app
