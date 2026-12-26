@@ -76,7 +76,8 @@ jobs:
         include:
           - { part: core, os: macos-26 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # The core takes about 50 minutes on a small Linux runner.
+    timeout-minutes: 100
     permissions:
       contents: read
     steps:
