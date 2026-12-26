@@ -1,0 +1,20 @@
+[package]
+name = "uniffi-bindgen"
+description = "Workspace-local uniffi-bindgen CLI, pinned to the same UniFFI version as tcore-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/main.rs"
+
+[dependencies]
+# cargo-metadata lets library mode find tcore-ffi's uniffi.toml.
+uniffi = { workspace = true, features = ["cli", "cargo-metadata"] }
+
+[lints]
+workspace = true

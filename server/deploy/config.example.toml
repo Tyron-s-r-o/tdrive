@@ -1,0 +1,24 @@
+# A minimal configuration for your own server: replace example.com and copy it to
+# /etc/tdrive/config.toml. Every other setting and its default: ../config.example.toml.
+
+[server]
+listen = "127.0.0.1:8080"                  # plain HTTP, only for the TLS proxy on this machine
+public_url = "https://drive.example.com"   # the address people type into the apps
+trusted_proxies = ["127.0.0.1", "::1"]     # the proxy, so that limits count real clients
+
+[database]
+path = "/var/lib/tdrive/tdrive.sqlite3"
+
+[secrets]                                  # created on the first start; back them up separately
+opaque_server_setup = "/etc/tdrive/secrets/opaque-server-setup.bin"
+server_hmac_key = "/etc/tdrive/secrets/server-hmac.key"
+gateway_key_encryption_key = "/etc/tdrive/secrets/gateway-kek.key"
+
+[accounts]
+signup = "open"                            # create your account, then set "closed" and restart
+
+[email]                                    # sign-up and recovery codes go by e-mail
+mode = "smtp"
+smtp_url = "smtps://user%40example.com@smtp.example.com:465"   # %40 is the @ in the user name
+smtp_password_file = "/etc/tdrive/secrets/smtp-password"
+from = "tDrive <no-reply@example.com>"

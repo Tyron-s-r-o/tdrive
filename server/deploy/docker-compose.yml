@@ -1,0 +1,65 @@
+# tdrive-server with Caddy in front. From the root of the repository:
+#   cp server/deploy/docker.env.example server/deploy/docker.env    # and edit it
+#   mkdir -p server/deploy/secrets && printf %s 'PASSWORD' > server/deploy/secrets/smtp-password
+#   docker compose -f server/deploy/docker-compose.yml up -d --build
+# The API (8080) is never published: only Caddy reaches it, over the private network.
+
+services:
+  tdrive:
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    env_file: docker.env
+    environment:
+      # The container listens on 0.0.0.0 inside the private network; only Caddy is on it.
+      TDRIVE_SERVER__ALLOW_PLAIN_HTTP_ON_PUBLIC_INTERFACE: "true"
+      TDRIVE_SERVER__TRUSTED_PROXIES: '["172.30.0.2"]'
+      TDRIVE_EMAIL__MODE: smtp
+      TDRIVE_EMAIL__SMTP_PASSWORD_FILE: /run/secrets/smtp-password
+    volumes:
+      - data:/data
+      - uploads:/uploads
+      - secrets:/secrets
+    secrets:
+      - smtp-password
+    # Nothing from this process's memory may reach a disk.
+    ulimits:
+      core: 0
+    stop_grace_period: 40s
+    networks:
+      tdrive:
+        ipv4_address: 172.30.0.10
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - tdrive
+    env_file: docker.env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    networks:
+      tdrive:
+        ipv4_address: 172.30.0.2
+
+volumes:
+  data:
+  uploads:
+  secrets:
+  caddy:
+
+secrets:
+  smtp-password:
+    # The container runs as uid 10001 and must be able to read this file.
+    file: ./secrets/smtp-password
+
+networks:
+  tdrive:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

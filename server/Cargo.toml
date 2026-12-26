@@ -1,0 +1,130 @@
+[package]
+name = "tdrive-server"
+version = "0.1.0"
+edition = "2024"
+# Same floor as core/ (sqlx 0.9 alone needs 1.94). Not part of the core/ workspace: the server
+# ships as its own binary and Docker image.
+rust-version = "1.98"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/Tyron-s-r-o/tdrive"
+description = "Coordination server for tDrive / tPhotos: accounts, devices, encrypted op log, real-time fan-out"
+publish = false
+
+# Same lint policy as core/Cargo.toml [workspace.lints].
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+
+[dependencies]
+anyhow = "1.0.105"
+# One TLS/crypto provider for the whole binary: aws-lc-rs (rustls for the upload listener, the
+# APNs client and SMTP; ES256 for the APNs provider token). russh (SFTP) links it anyway.
+aws-lc-rs = "1.19.0"
+axum = { version = "0.8.9", features = ["ws"] }
+base64 = "0.22.1"
+# Gateway: SSH private keys at rest under the gateway key-encryption key.
+chacha20poly1305 = "0.10.1"
+figment = { version = "0.10.19", features = ["toml", "env"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+# hmac 0.12 / sha2 0.10 share `digest` 0.10 with opaque-ke 4.0.1 (which also pins argon2 0.5 and
+# rand 0.8; it re-exports `argon2`, used for the cipher-suite type).
+hmac = "0.12.1"
+# The upload listener's own HTTP/1.1 framing (hyper cannot send 104).
+httparse = "1.10.1"
+# The main API's accept loop: hyper's HTTP/1.1 server with a timer for header-read timeouts
+# (axum::serve sets none). Same versions axum already uses.
+hyper = { version = "1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio", "service"] }
+lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255", "argon2", "serde"] }
+# rand_core 0.6 is the RNG interface opaque-ke 4.0.1 expects (`CryptoRngCore`).
+rand_core = { version = "0.6.4", features = ["getrandom"] }
+# APNs (HTTP/2) and the push relay client. Platform verifier: system roots (ca-certificates).
+reqwest = { version = "0.13.5", default-features = false, features = ["http2", "rustls", "json"] }
+# Gateway delivery to the Storage Box: a minimal SFTP writer on the same russh/russh-sftp
+# generation tcore-store uses (see src/gateway/sftp.rs for why not tcore-store itself).
+russh = "0.66.1"
+russh-sftp = "4.0.0"
+rustls = "0.23.48"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10.9"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+subtle = "2.6.1"
+# The core's crypto and format crates, by path (read-only for the server). Without default
+# features: the gateway needs neither BIP39 nor the manifest's JSON code.
+tcore-crypto = { path = "../core/crates/tcore-crypto", default-features = false }
+tcore-format = { path = "../core/crates/tcore-format", default-features = false }
+# Share links: the share id check (SHA-256 of the public key), the servable-name grammar and the
+# manifest name/size rules come from the reference implementation of docs/format/shares.md, so the
+# server and the clients cannot drift apart. No decryption is used on the server.
+tcore-share = { path = "../core/crates/tcore-share" }
+# Shared albums: entry header parsing, signature check with the member's card, chain hash and the
+# album object-name grammar (docs/format/shared-albums.md). No decryption on the server.
+tcore-space = { path = "../core/crates/tcore-space" }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "sync", "fs", "io-util"] }
+tokio-rustls = "0.26.6"
+tokio-util = { version = "0.7.20", features = ["rt"] }
+tower = "0.5.3"
+tower-http = { version = "0.7.1", features = ["trace", "sensitive-headers", "limit", "catch-panic", "timeout"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+unicode-normalization = "0.1.25"
+uuid = "1.26.1"
+# Passkeys of the web client: attestation and assertion checks of the maintained
+# kanidm library (pure Rust since 0.6: RustCrypto, no OpenSSL). `conditional-ui` = discoverable
+# credentials (sign-in without typing an account).
+webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui"] }
+zeroize = "1.9.0"
+
+[dev-dependencies]
+# The fake APNs endpoint speaks HTTP/2 (prior knowledge) like the real one.
+axum = { version = "0.8.9", features = ["ws", "http2"] }
+figment = { version = "0.10.19", features = ["test"] }
+hkdf = "0.12.4"
+http-body-util = "0.1.5"
+proptest = "1.12.0"
+rcgen = { version = "0.14.7", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["io-util", "process", "test-util"] }
+# Same version as axum's WebSocket support.
+tokio-tungstenite = "0.29.0"
+tower = { version = "0.5.3", features = ["util"] }
+
+# Debug builds: optimise the crypto dependencies so OPAQUE and AEAD in tests run at a realistic
+# speed (timing comparisons, property tests). Does not affect release builds.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.voprf]
+opt-level = 3
+[profile.dev.package.opaque-ke]
+opt-level = 3
+[profile.dev.package.chacha20poly1305]
+opt-level = 3
+
+# Debug builds (and tests): line tables for our crates, no debug info for dependencies. Full debug
+# info made `target/debug` grow past 60 GB; backtraces keep file and line with this.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

@@ -1,0 +1,49 @@
+[package]
+name = "takeout-import"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+repository = "https://github.com/Tyron-s-r-o/tdrive"
+description = "Turns a Google Photos Takeout export into a deduplicated, deterministic import plan"
+publish = false
+
+[workspace]
+
+[lib]
+name = "takeout_import"
+path = "src/lib.rs"
+
+[[bin]]
+name = "takeout-import"
+path = "src/main.rs"
+
+[dependencies]
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+sha2 = "0.11"
+unicode-normalization = "0.1"
+thiserror = "2"
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[features]
+default = []
+# Synthetic Takeout builder used by tests, benches and the fixture generator.
+fixture = []
+
+[[bin]]
+name = "takeout-fixture"
+path = "src/bin/fixture.rs"
+required-features = ["fixture"]
+
+[dev-dependencies.takeout-import]
+path = "."
+features = ["fixture"]

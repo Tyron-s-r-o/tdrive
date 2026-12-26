@@ -1,0 +1,65 @@
+# cargo-deny policy: advisories, licences, sources. CI runs it for all three workspaces:
+#
+#   cargo deny --manifest-path core/Cargo.toml --all-features --config deny.toml check
+#   cargo deny --manifest-path server/Cargo.toml --all-features --config deny.toml check
+#   cargo deny --manifest-path tools/takeout-import/Cargo.toml --all-features --config deny.toml check
+
+[graph]
+all-features = true
+
+[advisories]
+# An advisory is ignored here only with a written reason.
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "warn"
+ignore = []
+
+[licenses]
+# Dependencies are permissive only: the core also ships inside app-store apps, where GPL-family
+# licences do not fit.
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "MIT",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+  "CC0-1.0",
+  "0BSD",
+  "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+# One line per exception: the server itself, and libraries under MPL-2.0. The MPL covers only its own
+# files: they may be linked into a work under Apache-2.0 or, by its section 3.3, the AGPL, as long as
+# the source of those files stays available. They are used unchanged from crates.io.
+exceptions = [
+  { crate = "tdrive-server", allow = ["AGPL-3.0-or-later"] },
+  { crate = "crypto-glue", allow = ["MPL-2.0"] },
+  { crate = "webauthn-attestation-ca", allow = ["MPL-2.0"] },
+  { crate = "webauthn-rs", allow = ["MPL-2.0"] },
+  { crate = "webauthn-rs-core", allow = ["MPL-2.0"] },
+  { crate = "webauthn-rs-proto", allow = ["MPL-2.0"] },
+  { crate = "uniffi", allow = ["MPL-2.0"] },
+  { crate = "uniffi_bindgen", allow = ["MPL-2.0"] },
+  { crate = "uniffi_core", allow = ["MPL-2.0"] },
+  { crate = "uniffi_internal_macros", allow = ["MPL-2.0"] },
+  { crate = "uniffi_macros", allow = ["MPL-2.0"] },
+  { crate = "uniffi_meta", allow = ["MPL-2.0"] },
+  { crate = "uniffi_parse_rs", allow = ["MPL-2.0"] },
+  { crate = "uniffi_pipeline", allow = ["MPL-2.0"] },
+  { crate = "uniffi_udl", allow = ["MPL-2.0"] },
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "warn"
+# TLS is rustls only.
+deny = [{ crate = "openssl" }, { crate = "openssl-sys" }, { crate = "native-tls" }]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

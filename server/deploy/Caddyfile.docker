@@ -1,0 +1,22 @@
+# The proxy of docker-compose.yml; the host names come from docker.env.
+
+{$DRIVE_HOST} {
+	reverse_proxy tdrive:8080 {
+		transport http {
+			# Below server.header_read_timeout_secs (20 s), or idle connections break.
+			keepalive 15s
+		}
+	}
+}
+
+# Optional: share links (SHARE_HOST in docker.env). No CDN in front and no access log.
+#
+# {$SHARE_HOST} {
+# 	header Strict-Transport-Security "max-age=31536000"
+# 	reverse_proxy tdrive:8092 {
+# 		flush_interval -1
+# 		transport http {
+# 			keepalive 15s
+# 		}
+# 	}
+# }

@@ -1,0 +1,172 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # New advisories appear without a change here.
+    - cron: "17 4 * * 1"
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sign-off:
+    name: commits are signed off
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/check-sign-off.sh "$BASE" "$HEAD"
+
+  lint:
+    name: rustfmt, clippy, rustdoc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core
+            server
+            tools/takeout-import
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: make lint
+      - run: make doc
+
+  test:
+    name: test (${{ matrix.part }}, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, server, tools]
+        os: [ubuntu-24.04]
+        include:
+          - { part: core, os: macos-26 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core
+            server
+            tools/takeout-import
+          key: ${{ matrix.part }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: The end-to-end tests need sshd and would skip without it
+        run: test -x /usr/sbin/sshd
+      - run: make "test-${{ matrix.part }}"
+
+  oldest-rust:
+    name: builds with the oldest supported Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `rust-version` in core/Cargo.toml and server/Cargo.toml.
+      - run: rustup toolchain install 1.98 --profile minimal --no-self-update
+      - run: cd core && cargo +1.98 check --workspace --locked
+      - run: cd server && cargo +1.98 check --locked
+
+  share-viewer:
+    name: share pages, and the module is reproducible
+    # The checked-in module was built on macOS with this compiler.
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make test-viewer
+      - run: rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown --no-self-update
+      - run: make check-wasm
+
+  dependencies:
+    name: licences and advisories (${{ matrix.workspace }})
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [core, server, tools/takeout-import]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: ${{ matrix.workspace }}/Cargo.toml
+          rust-version: stable
+          command: check
+          arguments: --all-features --config deny.toml
+
+  docker:
+    name: docker image (built, not published)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - name: The Dockerfile copies all that the build needs
+        run: server/scripts/check-docker-context.sh
+      - run: docker build --pull --file server/Dockerfile --tag tdrive-server:ci .
+      - run: docker run --rm tdrive-server:ci --version
+
+  required:
+    # The one check to require in the branch protection.
+    name: required
+    if: always()
+    needs: [sign-off, lint, test, oldest-rust, share-viewer, dependencies, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: test "$FAILED" = false

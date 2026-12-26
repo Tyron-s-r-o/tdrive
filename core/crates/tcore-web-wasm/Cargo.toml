@@ -1,0 +1,57 @@
+[package]
+name = "tcore-web-wasm"
+description = "The web client's core as a WebAssembly module with raw exports and no imports: pairing, passkey unwrap, in-memory library, content decryption"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Built for the web app with `make web-wasm` (profile `wasm` in core/Cargo.toml):
+#   cargo build -p tcore-web-wasm --target wasm32-unknown-unknown --profile wasm
+# Like tcore-share-wasm: no wasm-bindgen and no imports. Randomness comes from a pool the worker
+# fills from crypto.getRandomValues (src/entropy.rs); getrandom's `custom` source fails closed.
+# Metadata lives in memory only (tcore-meta without its SQLite `db` feature).
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tcore-crypto = { path = "../tcore-crypto", default-features = false }
+tcore-format = { path = "../tcore-format", default-features = false }
+tcore-meta = { path = "../tcore-meta", default-features = false }
+# The pairing QR codec and origin check, without the network stack.
+tcore-api = { path = "../tcore-api", default-features = false }
+zeroize = "1.8"
+
+[dev-dependencies]
+# Reads the pairing section of docs/format/test-vectors/v1.json.
+serde_json = "1.0"
+# The fixture writer (examples/web_fixtures.rs).
+base64ct = { version = "1.8", features = ["alloc"] }
+tcore-crypto = { path = "../tcore-crypto", default-features = false, features = ["test-util"] }
+tcore-meta = { path = "../tcore-meta", default-features = false, features = ["test-util"] }
+
+[features]
+# The synthetic-library builder (src/testkit.rs) for tests and the example
+# (examples/web_fixtures.rs). Deterministic randomness: never in the shipped module.
+testkit = ["tcore-crypto/test-util"]
+
+[[example]]
+name = "web_fixtures"
+required-features = ["testkit"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["custom"] }
+
+# The workspace lints, except that `unsafe_code` is `deny` instead of `forbid`: the raw memory
+# exports need it, and they are confined to `src/ffi.rs` (`#[allow(unsafe_code)]` there only).
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"

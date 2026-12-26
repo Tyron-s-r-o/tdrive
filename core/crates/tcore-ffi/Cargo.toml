@@ -1,0 +1,46 @@
+[package]
+name = "tcore-ffi"
+description = "UniFFI facade exposing tcore to Swift, Kotlin and C#"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# lib: unit tests; cdylib: Android and Windows later; staticlib: the Apple
+# XCFramework and the input of uniffi-bindgen's library mode. The Apple build
+# (scripts/build-apple.sh) compiles the staticlib alone, which skips a second
+# LTO pass for the cdylib.
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+tcore-app = { path = "../tcore-app" }
+tcore-crypto.workspace = true
+tcore-format.workspace = true
+tcore-meta.workspace = true
+tcore-store.workspace = true
+tcore-sync.workspace = true
+tcore-transfer.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "macros", "net", "fs", "io-util"] }
+uniffi = { workspace = true, features = ["macro-scaffolding"] }
+
+# Android only: the JNI entry point that hands the app's Context to
+# rustls-platform-verifier, which verifies TLS certificates through Android's
+# own trust manager (system and user-installed CAs). See src/android.rs.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22.4", default-features = false }
+rustls-platform-verifier = "0.7.1"
+
+# Same as [workspace.lints] minus `unsafe_code = "forbid"`: the UniFFI
+# scaffolding expands to `unsafe extern` functions. Hand-written code in this
+# crate must still not use `unsafe`.
+[lints.rust]
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"

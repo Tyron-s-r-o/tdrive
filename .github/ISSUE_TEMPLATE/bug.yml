@@ -1,0 +1,36 @@
+name: Something is broken
+description: The core, the server, the share pages or the format specification.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Not for vulnerabilities: see SECURITY.md. Remove tokens, e-mail addresses, host names and
+        recovery phrases before you paste anything.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options: [core, server, share pages, format specification, tools/takeout-import, build or CI]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      description: Commands, configuration without secrets, the smallest input that shows it.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit, operating system, Rust version
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

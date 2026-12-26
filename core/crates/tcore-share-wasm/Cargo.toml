@@ -1,0 +1,40 @@
+[package]
+name = "tcore-share-wasm"
+description = "tcore-share as a WebAssembly module with raw exports and no imports, for the share viewer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Built for the viewer with `make share-wasm` (profile `wasm` in core/Cargo.toml):
+#   cargo build -p tcore-share-wasm --target wasm32-unknown-unknown --profile wasm
+# The module has no imports: no wasm-bindgen, and getrandom's `custom` source fails closed
+# (the viewer never draws randomness). The feature is set only for wasm32, so native builds of
+# the workspace keep the OS random source.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tcore-share = { path = "../tcore-share" }
+zeroize = "1.8"
+
+[dev-dependencies]
+serde_json = "1.0"
+base64ct = { version = "1.8", features = ["alloc"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["custom"] }
+
+# The workspace lints, except that `unsafe_code` is `deny` instead of `forbid`: the raw memory
+# exports need it, and they are confined to `src/ffi.rs` (`#[allow(unsafe_code)]` there only).
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"

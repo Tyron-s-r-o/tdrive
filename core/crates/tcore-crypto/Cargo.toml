@@ -1,0 +1,44 @@
+[package]
+name = "tcore-crypto"
+description = "Key hierarchy, key wrapping and sealing for tDrive / tPhotos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Third-party versions are set here rather than in [workspace.dependencies] so that this crate
+# never edits the shared workspace manifest concurrently with other crates; see NOTES.md.
+#
+# The RustCrypto / dalek generation is the one `opaque-ke` 4.0.1 (the pinned OPAQUE crate)
+# depends on — digest 0.10, curve25519-dalek 4, rand_core 0.6, getrandom 0.2 —
+# so a client linking this crate and an OPAQUE client carries one copy of each primitive.
+# Move to the next generation (chacha20poly1305 0.11, x25519-dalek 3, hkdf/hmac 0.13,
+# sha2 0.11, getrandom 0.4) together with opaque-ke 5. See NOTES.md.
+[dependencies]
+chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
+x25519-dalek = { version = "2.0.1", default-features = false, features = ["static_secrets", "zeroize", "precomputed-tables"] }
+hkdf = "0.12.4"
+hmac = "0.12.1"
+sha2 = { version = "0.10.9", default-features = false }
+zeroize = { version = "1.8", features = ["derive"] }
+subtle = { version = "2.6", default-features = false }
+getrandom = "0.2.15"
+bip39 = { version = "3.0", default-features = false, features = ["zeroize"], optional = true }
+
+[dev-dependencies]
+proptest = "1.12"
+hex = "0.4"
+# The version opaque-ke 4.0.1 links, so the known-answer test pins the code that runs.
+argon2 = { version = "0.5.3", default-features = false, features = ["alloc"] }
+
+[features]
+default = ["recovery"]
+# The 24-word recovery phrase (BIP39 English). The upload gateway does not need it.
+recovery = ["dep:bip39"]
+# Deterministic random source for tests and test-vector generation in dependent crates.
+test-util = []
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+[bindings.swift]
+module_name = "TCore"
+ffi_module_name = "TCoreFFI"
+ffi_module_filename = "TCoreFFI"
+
+[bindings.kotlin]
+package_name = "com.tyron.tcore"
+cdylib_name = "tcore_ffi"
+
+# A field called `message` clashes with Throwable.message in a Kotlin exception class.
+[bindings.kotlin.rename]
+"DriveError.Storage.message" = "detail"
+
+# Windows (uniffi-bindgen-cs). Not used on Apple or Android.
+[bindings.csharp]
+namespace = "Tyron.TCore"
+cdylib_name = "tcore_ffi"
+# The generator defaults to `internal`; the bindings live in their own assembly (Tyron.TCore).
+access_modifier = "public"

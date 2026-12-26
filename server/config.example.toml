@@ -1,0 +1,389 @@
+# tdrive-server configuration.
+#
+# Precedence: built-in defaults < this file < environment variables.
+# Every key can be set from the environment as TDRIVE_<SECTION>__<KEY>, for example
+#   TDRIVE_SERVER__LISTEN=0.0.0.0:8080
+#   TDRIVE_DATABASE__PATH=/data/tdrive.sqlite3
+#   TDRIVE_LIMITS__WS_PER_DEVICE=5
+# Unknown keys are rejected, so a typo stops the server instead of being ignored.
+# Every value below is the built-in default (a test checks that), except lines commented out.
+
+[server]
+# This listener speaks plain HTTP. TLS is terminated by a reverse proxy (Caddy, nginx, ...) in
+# front of the server, which must pass WebSocket upgrades through for /v1/ws. Binding to
+# anything but a loopback address is refused unless allow_plain_http_on_public_interface is
+# set (see README, "Listening"); then make sure only the proxy can reach the port.
+listen = "127.0.0.1:8080"
+allow_plain_http_on_public_interface = false
+# The URL clients use. Required in practice: email.mode = "log" is only accepted with an
+# http://localhost URL here, and production needs email.mode = "smtp".
+# public_url = "https://drive.example.com"
+shutdown_grace_secs = 30
+# Body limit of JSON endpoints (POST /v1/ops has limits.op_request_max_bytes).
+max_body_bytes = 1048576
+# The reverse proxy's address(es) (IPs or CIDR ranges). Only requests whose socket peer is in
+# this list have their X-Forwarded-For read (the right-most address that is not itself a
+# trusted proxy is the client); from anyone else the header is ignored. Empty: the socket
+# peer is the client. Behind a proxy this MUST be set, or every client shares the proxy's
+# per-IP limits. Never list a range that clients can connect from directly.
+#   native, proxy on the same host:   trusted_proxies = ["127.0.0.1", "::1"]
+#   Docker network (deploy/):         trusted_proxies = ["172.30.0.2"]
+trusted_proxies = []
+connections_max = 4096                  # open connections; more are closed at accept
+connections_per_ip = 256                # per IPv4 address or IPv6 /64: open connections; behind a trusted
+                                        # proxy: requests in progress. Loopback is not counted
+header_read_timeout_secs = 20           # request head; also the keep-alive idle time
+body_read_timeout_secs = 30             # longest pause inside a request body
+request_timeout_secs = 120              # handler deadline (not streamed bodies, WebSockets)
+send_grace_secs = 60                    # a client that does not read its response is disconnected after this
+send_min_rate = 2048                    # ... extended by every byte it reads, at this rate (bytes/s)
+response_memory_bytes = 268435456       # large responses in progress, all together (an account: a quarter);
+                                        # requests wait up to 10 s for it, then 503
+# Where users get the source code of this server (AGPL-3.0, section 13): shown in /v1/meta and on
+# the share pages. If you change the code and let others use it, you must point this at your version.
+source_url = "https://github.com/Tyron-s-r-o/tdrive"
+
+[database]
+path = "data/tdrive.sqlite3"
+max_connections = 8
+busy_timeout_ms = 5000
+
+[log]
+# "json" for production, "pretty" for development.
+format = "json"
+# tracing EnvFilter directive.
+filter = "info"
+# Add the client IP to request spans (off: IPs are never logged).
+log_client_ip = false
+
+[secrets]
+# Secret files (mode 0600), generated on the first start of a fresh instance or with
+# `tdrive-server init-secrets`. Keep them OUTSIDE the database directory and back them up
+# separately and encrypted: a database backup alone must not allow offline password guessing.
+# Losing the OPAQUE setup locks every user out of password login (recovery still works).
+opaque_server_setup = "secrets/opaque-server-setup.bin"
+server_hmac_key = "secrets/server-hmac.key"
+# Encrypts the upload gateway's per-account SSH private keys at rest. Created on start while no
+# gateway credentials exist (only when gateway.enabled); afterwards required, like the others.
+gateway_key_encryption_key = "secrets/gateway-kek.key"
+
+[accounts]
+# open | invite | closed. Invitations are not specified yet: "invite" currently behaves like
+# "closed".
+signup = "open"
+# Every /v1 request must carry TDrive-Client: <platform>/<semver> (400 client_header_required).
+require_client_header = true
+
+[accounts.min_client_versions]
+# Clients below these versions get 426 client_too_old (header TDrive-Client: <platform>/<semver>).
+# ios = "1.0.0"
+# macos = "1.0.0"
+
+[email]
+# "log" prints messages, including verification codes, to standard output; development only,
+# refused unless server.public_url is an http://localhost URL. Use "smtp" in production.
+mode = "log"
+# smtp_url = "smtps://user%40example.com@smtp.example.com:465"   # or smtp://host:587?tls=required
+# smtp_password_file = "/etc/tdrive/smtp-password"
+from = "tDrive <no-reply@localhost>"
+
+[push]
+# off | apns | relay. "off": clients sync on launch, foreground and background refresh.
+# "apns": silent pushes with this operator's APNs key (only the owner of the app's Apple team
+#   can do this for the App Store app). "relay": a self-hosted instance asks the push relay
+#   (run by the app's operator) to wake devices; it never sees raw APNs tokens.
+mode = "off"
+# Bundle ids devices may register push tokens for (PUT /v1/devices/current/push-tokens/...).
+apns_topics = []
+# --- APNs (mode "apns", and the [relay] role). Token-based authentication with a .p8 key.
+# apns_team_id = "ABCDE12345"
+# apns_key_id = "KEY1234567"
+# apns_key_file = "/etc/tdrive/secrets/AuthKey_KEY1234567.p8"
+apns_url = "https://api.push.apple.com"
+apns_sandbox_url = "https://api.sandbox.push.apple.com"
+min_interval_secs = 1200                # at most one background push per device per 20 min
+fileprovider_min_interval_secs = 60
+debounce_millis = 2000                  # ops within this window share one push
+# Bundle ids (a subset of apns_topics) of the apps that adopt gateway uploads (tPhotos). When a
+# gateway upload is stored, only their tokens are woken (silent background push), and they are
+# woken for nothing else. Empty: a stored upload wakes every token at the intervals above.
+upload_topics = []
+upload_min_interval_secs = 45           # a burst of uploads: one push per device per 45 s
+upload_reminder_secs = 900              # one reminder if stored uploads still wait; 0 = none
+expiration_secs = 86400                 # apns-expiration
+# --- relay mode (self-hosted): credentials from the relay operator (tdrive-server relay
+# add-installation on the relay).
+# relay_url = "https://push.example.com"
+# relay_installation_id = "3f1c6a52-6f0e-4c8e-9a51-0b8e4f1d2c3a"
+# relay_secret_file = "/etc/tdrive/secrets/relay-installation.secret"
+relay_jitter_millis = 5000              # random delay per forwarded wake-up
+
+[limits]
+# --- op log
+op_payload_max_bytes = 65536            # ciphertext per op
+op_batch_max_ops = 500                  # ops per POST /v1/ops
+op_request_max_bytes = 4194304          # body of POST /v1/ops
+op_page_max_ops = 1000                  # GET /v1/ops page
+op_page_max_bytes = 8388608             # a page stops early at about this many bytes
+op_log_max_bytes_per_account = 536870912  # retained ciphertext; 507 quota_exceeded above
+op_rate_per_sec = 50.0                  # ops per second per account, sustained
+op_rate_burst = 20000.0                 # burst (a 100k-item import takes about 35 min)
+op_retention_days = 30                  # ops below a snapshot are kept this long
+snapshot_min_age_hours = 168            # compaction uses snapshots at least this old, and only those of
+                                        # devices that are still signed in to the account
+snapshots_kept = 10
+snapshot_min_interval_secs = 60         # one snapshot registration per account per interval
+snapshot_locator_max_bytes = 4096
+compaction_interval_secs = 3600
+# --- accounts and devices
+devices_per_account = 50                # 403 device_limit at login
+session_lifetime_days = 180             # sliding: 180 days after last use
+storage_connection_max_bytes = 16384
+key_material_max_bytes = 4096           # each wrapped key / display name
+session_requests_per_min = 600.0        # per session, all authenticated endpoints
+# --- authentication
+# A "source" is an IPv4 address or an IPv6 prefix of auth_ipv6_prefix bits. No limit is keyed
+# on an address alone where that would let anyone lock its owner out.
+auth_ipv6_prefix = 64
+mail_start_per_ip_per_hour = 5.0        # signup/start + recovery/start per source
+mail_resend_interval_secs = 300         # per address and kind: no new code (or notice) while
+                                        # the last one is younger; it stays valid instead
+mail_global_per_hour = 1000.0           # all mails ...
+mail_recovery_reserved_per_hour = 200.0 # ... of which this many only for recovery codes
+verify_per_ip_per_hour = 30.0           # signup/verify + recovery/verify
+code_max_attempts = 5                   # per e-mail code (recovery: only with the right phrase)
+recovery_verify_per_email_and_source_per_day = 10.0
+login_per_ip_per_min = 20.0             # login/start per source, all addresses
+login_per_ip_per_hour = 200.0
+login_per_email_and_source_per_15min = 10.0   # then back-off from 60 s, doubling ...
+login_unfamiliar_per_email_per_hour = 30.0    # per address, from sources it has not used (30 d)
+reauth_per_session_per_15min = 10.0     # reauth/start per session (no anonymous limit applies)
+login_backoff_max_secs = 3600           # ... up to this; never a permanent lock
+auth_other_per_ip_per_min = 60.0        # register, complete, finish endpoints
+pending_logins_max = 100000             # OPAQUE login states held in memory
+login_state_ttl_secs = 120
+# --- WebSocket
+ws_per_device = 3                       # close 4429 above
+ws_per_account = 20
+ws_heartbeat_secs = 25                  # server ping interval
+ws_idle_timeout_secs = 60               # nothing received for this long: connection dropped
+ws_hello_timeout_secs = 10              # first frame must be hello
+ws_outbound_buffer_bytes = 262144       # WebSocket write buffer cap per connection
+ws_slow_consumer_secs = 30              # a frame not written in this time: close 4008
+ws_inline_max_bytes = 65536             # largest inline "ops" frame; otherwise "head"
+# --- account export (GET /v1/account/export)
+export_per_account_per_hour = 4.0
+
+[limits.pairing]
+# Device pairing by QR code. Links live only in memory; a restart
+# forgets them (the TV shows a new QR). The defaults are the specified values.
+link_ttl_secs = 600                     # a new link lives this long ...
+hello_extension_secs = 180              # ... and at least this long after the phone's hello
+claim_window_secs = 60                  # the TV must claim this soon after the approval
+max_links = 100000                      # live links server-wide (< 1 KB each); then 503 pairing_busy
+create_per_minute = 10.0                # POST /v1/pairing/links per IPv4 address or IPv6 /64 ...
+create_per_hour = 60.0                  # ... and per hour
+create_per_56_per_hour = 120.0          # per IPv6 /56
+create_per_48_per_hour = 300.0          # per IPv6 /48
+poll_per_sec = 1.0                      # per link: GET and token-DELETE share one bucket, the claim
+poll_burst = 2.0                        # has its own (the TV polls every 2 s)
+bad_tokens = 5                          # wrong claim tokens on a link before it is removed
+hello_per_hour = 20.0                   # per session (a replayed answer counts too)
+approve_per_hour = 20.0                 # per session
+active_per_account = 3                  # links of one account in hello or approved at a time
+
+[metrics]
+# Prometheus text format at GET /metrics on a separate, private listener.
+enabled = true
+listen = "127.0.0.1:9091"
+allow_non_loopback = false                     # no authentication: any other address is refused unless this is set
+
+[gateway]
+# The upload gateway: its own HTTP/1.1 listener (it must send 104 interim responses, which the
+# main API's stack cannot), with its own TLS. Point the app's BackgroundUploadURLBase at
+# public_url. Do not put a reverse proxy in front unless it forwards 1xx responses.
+enabled = false
+listen = "127.0.0.1:8443"
+# public_url = "https://upload.example.com"   # origin only; used for absolute Location headers
+# tls_cert = "/etc/tdrive/upload-cert.pem"     # PEM chain; read again on SIGHUP (certificate renewal)
+# tls_key = "/etc/tdrive/upload-key.pem"       # PEM private key
+allow_plain_http = false                       # development only (no TLS)
+temp_dir = "data/uploads"                      # ciphertext only; ideally its own volume
+max_upload_bytes = 34359738368                 # 32 GiB (Upload-Limit max-size)
+max_age_secs = 259200                          # incomplete uploads expire after 72 h
+account_temp_bytes = 10737418240               # 10 GiB per account, then 429 + Retry-After
+global_temp_bytes = 0                          # 0 = 80 % of the free space at start-up; then 503
+account_receiving_uploads = 4                  # bodies streaming at once per account
+uploads_per_account_per_hour = 3600.0
+upload_token_lifetime_days = 30                # tdu1_ tokens; queued iOS jobs cannot renew them
+upload_tokens_per_account = 1000
+interop_versions = [3, 4, 5, 6, 7, 8, 9, 10, 11]
+interop_policy = "apple"                       # apple: 104 also without an interop header; strict
+client_meta_max_bytes = 4096                   # TDrive-Upload-Meta (opaque, echoed in the list)
+sftp_connections_per_account = 2               # the box limits its connections, too
+sftp_connections_global = 32
+sftp_connections_failing = 8                   # of the global ones, for accounts whose last delivery failed
+sftp_hash_command = "sha256sum"
+sftp_timeout_secs = 60                         # each SFTP operation
+sftp_connect_timeout_secs = 20                 # resolve + TCP + SSH handshake + auth + SFTP init
+sftp_attempt_base_secs = 300                   # one delivery attempt: this ...
+sftp_attempt_min_bytes_per_sec = 65536         # ... plus its size at this rate, at most
+breaker_initial_secs = 30                      # after a failure the account's backlog waits, doubling up to retry_max_secs
+retry_initial_secs = 60                        # delivery back-off 1 min ... 6 h
+retry_max_secs = 21600
+retry_max_attempts = 20
+account_pending_uploads = 1000                 # not yet stored, per account; then 429
+account_bytes_per_day = 0                      # body bytes per account and UTC day; 0 = unlimited. Above: 429 +
+                                               # Retry-After until the next UTC day (a body in flight finishes)
+delivery_max_age_secs = 1209600                # complete but undeliverable for 14 days: failed, temp files deleted
+# Where the gateway may connect (checked on the resolved address at every connect): public
+# addresses on these ports. Link-local (cloud metadata), multicast and reserved ranges never.
+storage_ports = [22, 23]                       # SSH; 23 is the Hetzner Storage Box SFTP port
+storage_allow_private = false                  # self-hosting with a box on 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7
+storage_allow_loopback = false                 # development and tests only (any port)
+storage_host_suffixes = []                     # [] = any host that passes the checks above. Otherwise the storage
+                                               # host must end with one of these (leading dot required), e.g.
+                                               # [".your-storagebox.de"]: a hosted gateway delivers only to Storage Boxes
+verify_per_account_per_hour = 10.0             # POST /v1/gateway/verify
+connections_max = 1024                         # client connections; when full, the longest-waiting
+connections_per_ip = 64                        # idle one is closed (busy ones never)
+connections_ipv6_prefix = 64                   # per-IP limit: IPv6 counted by this prefix
+handshake_timeout_secs = 10                    # TLS handshake
+first_byte_timeout_secs = 10                   # a new connection's first request byte
+head_timeout_secs = 10                         # the request head, from its first byte
+idle_timeout_secs = 30                         # keep-alive wait; every write
+body_timeout_secs = 60                         # longest pause inside a body
+min_body_rate_bytes_per_sec = 2048             # after the grace period a body must average this
+min_body_rate_grace_secs = 60
+
+[relay]
+# The push-relay role (run by the operator of the App Store app): self-hosted installations
+# send POST /v1/relay/push with one sealed device token; this instance opens it and pushes
+# through APNs with the [push] credentials. Stores no tokens.
+enabled = false
+secret_key_file = "secrets/relay-x25519.key"   # tdrive-server relay keygen; never regenerate
+topics = []                                     # the app's bundle ids
+per_installation_per_min = 600.0
+per_token_per_hour = 12.0
+global_per_sec = 500.0
+
+[shares]
+# Share links (README "Share links and shared folders"). A sender's
+# device writes an encrypted share folder on its own storage and registers it here; the server
+# reads that folder with a separate, read-only "share reader" SSH key and serves the ciphertext on
+# its own listener to whoever holds the link. It never holds a key that decrypts anything.
+# Running this makes you the operator of a service that serves other people's content: you must
+# handle reports (report_email, `tdrive-server shares reports`) and take links down when required
+# (`tdrive-server shares disable <id> --reason <code>`).
+enabled = false
+listen = "127.0.0.1:8092"                      # plain HTTP behind the share host's TLS proxy (own vhost,
+                                               # no access log, DNS only: no CDN in front)
+# public_url = "https://share.example.com"     # required when enabled: the share host, a bare origin
+viewer_dir = "share-viewer"                    # the static web viewer shipped with the server
+# aasa_file = "/etc/tdrive/apple-app-site-association"  # optional; served as JSON at
+                                               # /.well-known/apple-app-site-association
+# assetlinks_file = "/etc/tdrive/assetlinks.json"     # optional; served as JSON at /.well-known/assetlinks.json
+                                               # (Android App Links for /a/ shared-album invites)
+# report_email = "abuse@example.com"           # reports are mailed here (and shown in /v1/meta)
+max_lifetime_days = 365                        # expiry at most this far ahead (no "never")
+max_live_per_account = 100                     # live links per account; then 429 too_many_shares
+creations_per_account_per_hour = 60.0
+max_rows_per_account = 1000                    # live + ended rows listed; the oldest ended become tombstones
+retention_days = 30                            # ended links stay listed this long (the sender's apps clean up)
+requests_per_share_per_min = 600.0             # counted only for requests with a valid token
+requests_per_ip_per_min = 1200.0               # IPv4 address or IPv6 /64
+streams_per_share = 8                          # concurrent ciphertext responses
+streams_per_account = 32
+streams_per_ip = 16
+egress_per_share_per_day = 10737418240         # 10 GiB per link and UTC day (0 = off)
+egress_per_account_per_day = 21474836480       # 20 GiB per account and UTC day
+egress_global_per_day = 0                      # whole server; 0 = unlimited
+min_send_rate = 16384                          # after the grace period a response must average this (bytes/s) ...
+min_send_rate_grace_secs = 60                  # ... or it is closed, so slow readers cannot hold stream slots
+recheck_bytes = 67108864                       # while streaming, state and egress are re-checked every 64 MiB ...
+recheck_secs = 30                              # ... and every 30 s; a revoked or taken-down link stops
+sftp_connections_per_account = 2               # shared by all of the account's streams
+sftp_connections_per_destination = 16          # to one resolved storage address
+sftp_connections_global = 256
+sftp_connect_timeout_secs = 15
+sftp_read_timeout_secs = 30                    # a read without progress for this long aborts the stream
+sftp_wait_secs = 10                            # waiting for a connection slot, then 503
+reports_per_ip_per_hour = 5.0
+reports_global_per_hour = 200.0
+report_mails_per_hour = 20.0                   # then one digest mail per hour
+report_retention_days = 180
+connections_max = 1024                         # share listener connections
+connections_per_ip = 64                        # per socket peer (not applied to server.trusted_proxies)
+# Where the share reader may connect (checked on the resolved address at every connect), as for the
+# gateway: public addresses on these ports; link-local, multicast and reserved ranges never.
+storage_ports = [22, 23]
+storage_allow_private = false
+storage_allow_loopback = false                 # development and tests only (any port)
+storage_host_suffixes = []                     # e.g. [".your-storagebox.de"] on a hosted server
+
+# Managed storage: space on the operator's own Hetzner Storage Box for users without a
+# box of their own. The admin creates a "slot" (a sub-account with a quota) in the admin panel and
+# hands out its invite code; the user types it on "Connect your storage". Off by default.
+[managed_storage]
+enabled = false
+hetzner_api_base = "https://api.hetzner.com/v1"
+hetzner_token_file = "secrets/hetzner-api.token" # Hetzner API token (read & write), mode 0600; put the box in its own project
+storage_box_id = 0                             # the box's id in the Hetzner console; required when enabled
+home_prefix = "tdrive-users"                   # each slot's directory: <home_prefix>/<slot id>
+ssh_port = 23                                  # the box's SSH/SFTP port
+measure_interval_secs = 900                    # usage of every slot is measured this often (du over SSH)
+hard_limit_percent = 110                       # at this % of the quota the slot becomes read-only; 0 = never
+du_command = "du -s"                           # Storage Box: KiB; plain sshd (tests): "du -sk"
+invite_ttl_days = 14                           # an unclaimed invite code expires after this
+password_retention_hours = 24                  # the sub-account password is deleted this long after a claim (or when the app confirms)
+max_subaccounts = 100                          # Hetzner's sub-account cap of the box (customer slots and album access share it)
+album_subaccount_reserve = 10                  # shared albums never take the last N: each owner of a shared album on Tyron storage
+                                               # uses 2 (read-only + inbox); at the cap the server installs an album key in the
+                                               # slot itself instead (restricted in software, as on an own Storage Box)
+
+# The admin API for the web panel: its own listener, never proxied to the internet.
+# `tdrive-server admin init-token` writes the token file and prints the token once.
+[admin]
+enabled = false
+listen = "127.0.0.1:8093"
+token_file = "secrets/admin-api.token"
+allow_non_loopback = false                     # a non-loopback listen address is refused unless this is set
+
+# The web client: a read-only browser app at app.<domain> that serves
+# the static app (web-app/) and the /v1 API on one origin (no CORS, no cookies). The browser reads
+# the account's ciphertext through GET /v1/box/o/{class}/{name}, which needs a per-account "web
+# reader" SSH key that the native app installs (preferably on a read-only Storage Box sub-account
+# whose directory is the storage root). Sign-in: QR pairing, then passkeys (WebAuthn). Keys are
+# decrypted only in the browser, but the code that does it comes from this server. Off by default.
+[web_app]
+enabled = false
+listen = "127.0.0.1:8094"                      # plain HTTP behind the app host's TLS proxy (own vhost)
+app_dir = "web-app"                            # server/web-app/ (index.html, sw.js, assets/, wasm/)
+# app_host = "app.example.com"                 # required when enabled: the app's host name
+# origin = "https://app.example.com"           # default https://<app_host>; http://localhost:<port> for development
+# rp_id = "app.example.com"                    # WebAuthn relying party id, default the origin's host.
+                                               # Passkeys are bound to it for ever: changing it later
+                                               # makes every registered passkey useless.
+rp_name = "tDrive"                             # shown by the browser's passkey dialog
+# Web sessions (every `web` device, also when paired by QR): absolute lifetime and idle timeout,
+# enforced by the server; expired sessions and orphaned web devices are pruned every minute.
+session_absolute_secs = 43200                  # 12 h
+session_idle_secs = 1800                       # 30 min without a request
+ws_ticket_ttl_secs = 30                        # single-use WebSocket tickets (POST /v1/ws/ticket)
+# The box proxy (GET /v1/box/o/...): ciphertext streamed with back-pressure, like share objects.
+streams_per_account = 16                       # concurrent box responses per account; then 429
+egress_per_account_per_day = 53687091200       # 50 GiB per account and UTC day (in memory; restarts reset it)
+egress_global_per_day = 0                      # whole server; 0 = unlimited
+min_send_rate = 16384                          # after the grace period a response must average this (bytes/s) ...
+min_send_rate_grace_secs = 60                  # ... or its connection is closed
+sftp_connections_per_account = 2               # web reader SSH connections, shared by the account's streams
+sftp_connections_per_destination = 16
+sftp_connections_global = 128
+sftp_connect_timeout_secs = 15
+sftp_read_timeout_secs = 30
+sftp_wait_secs = 10                            # waiting for a connection slot, then 503 storage_unavailable
+# Where the web reader may connect (checked on the resolved address at every connect), as [shares].
+storage_ports = [22, 23]
+storage_allow_private = false
+storage_allow_loopback = false                 # development and tests only (any port)
+storage_host_suffixes = []                     # e.g. [".your-storagebox.de"] on a hosted server

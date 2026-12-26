@@ -1,0 +1,25 @@
+# TLS proxy for tdrive-server on the same machine. Replace example.com; Caddy gets the
+# certificates by itself (ports 80 and 443 must be reachable). Do not log request headers: they
+# carry session tokens. The upload gateway ([gateway], port 8443) must NOT go through a proxy.
+
+drive.example.com {
+	reverse_proxy 127.0.0.1:8080 {
+		transport http {
+			# Below server.header_read_timeout_secs (20 s), or idle connections break.
+			keepalive 15s
+		}
+	}
+}
+
+# Optional: share links ([shares] in config.toml). No CDN in front of this host and no access log:
+# the paths name the links.
+#
+# share.example.com {
+# 	header Strict-Transport-Security "max-age=31536000"
+# 	reverse_proxy 127.0.0.1:8092 {
+# 		flush_interval -1
+# 		transport http {
+# 			keepalive 15s
+# 		}
+# 	}
+# }

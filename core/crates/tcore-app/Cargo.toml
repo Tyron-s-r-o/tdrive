@@ -1,0 +1,52 @@
+[package]
+name = "tcore-app"
+description = "The single entry point of the apps: account profiles, storage, tree, files, transfers, thumbnails, status"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+tcore-crypto.workspace = true
+tcore-format.workspace = true
+tcore-meta.workspace = true
+tcore-store.workspace = true
+tcore-transfer.workspace = true
+tcore-sync.workspace = true
+tcore-api = { path = "../tcore-api" }
+tcore-share = { path = "../tcore-share" }
+tcore-space = { path = "../tcore-space" }
+# Photo understanding: records, bundles, search, geocoder, leases.
+tcore-understand = { path = "../tcore-understand" }
+async-trait.workspace = true
+bytes.workspace = true
+futures.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "fs", "io-util", "macros"] }
+zeroize = "1.8"
+# Google Takeout import (`profile/takeout.rs`): the scanner of `tools/takeout-import` as a library.
+takeout-import = { path = "../../../tools/takeout-import" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Cloning an open file (`source.rs`), without unsafe code.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rustix = { version = "1.1", default-features = false, features = ["std", "fs"] }
+
+[dev-dependencies]
+tcore-app = { path = ".", features = ["test-util"] }
+takeout-import = { path = "../../../tools/takeout-import", features = ["fixture"] }
+tcore-store = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "process", "macros", "net", "io-util"] }
+# Tests that edit the test server's database behind its back (a malicious server):
+# `tests/shared_albums_adversarial.rs`. The version tcore-meta already links.
+rusqlite = { version = "0.40.2", default-features = false, features = ["bundled"] }
+
+[features]
+# Cheap OPAQUE key stretching for tests (`ProfileConfig::insecure_ksf_for_tests`). Never in app
+# builds.
+test-util = ["tcore-api/test-util"]
+
+[lints]
+workspace = true

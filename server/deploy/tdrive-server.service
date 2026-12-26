@@ -1,0 +1,45 @@
+# systemd unit for tdrive-server. Copy to /etc/systemd/system/, then:
+#   systemctl daemon-reload && systemctl enable --now tdrive-server
+# Expects the binary in /opt/tdrive/bin, the configuration in /etc/tdrive/config.toml, the secrets
+# in /etc/tdrive/secrets and a system user "tdrive". Other paths: change ReadWritePaths too.
+
+[Unit]
+Description=tDrive server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=tdrive
+Group=tdrive
+ExecStart=/opt/tdrive/bin/tdrive-server serve --config /etc/tdrive/config.toml
+# Reads the upload gateway's certificate again (only used with [gateway]).
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+# Longer than server.shutdown_grace_secs.
+TimeoutStopSec=40
+UMask=0077
+StateDirectory=tdrive
+StateDirectoryMode=0700
+
+# Nothing from this process's memory may reach a disk.
+LimitCORE=0
+MemorySwapMax=0
+LimitNOFILE=65536
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateDevices=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/etc/tdrive/secrets
+
+[Install]
+WantedBy=multi-user.target

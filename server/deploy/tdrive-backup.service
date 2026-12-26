@@ -1,0 +1,17 @@
+# Daily database backup, started by tdrive-backup.timer. Copy both to /etc/systemd/system/ and
+# tdrive-backup.sh to /opt/tdrive/bin/. Other paths: set TDRIVE_DB and TDRIVE_BACKUP_DIR below.
+
+[Unit]
+Description=tDrive server database backup
+
+[Service]
+Type=oneshot
+User=tdrive
+Group=tdrive
+# Environment=TDRIVE_BACKUP_DAYS=30
+ExecStart=/opt/tdrive/bin/tdrive-backup.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tdrive

@@ -1,0 +1,12 @@
+# Optional: share links, shared albums and shared folders. Append this to config.toml, replace
+# example.com and restart. Needs a second host name with its own certificate (see Caddyfile) and
+# server.trusted_proxies set. Read "Share links" in ../README.md first: you will be serving other
+# people's content.
+
+[shares]
+enabled = true
+listen = "127.0.0.1:8092"                      # plain HTTP, only for the TLS proxy on this machine
+public_url = "https://share.example.com"       # the host in the links
+viewer_dir = "/opt/tdrive/share-viewer"        # a copy of server/share-viewer
+report_email = "abuse@example.com"             # reports arrive here; read this mailbox
+storage_host_suffixes = []                     # [] = any public host; or only some, e.g. [".example.net"]

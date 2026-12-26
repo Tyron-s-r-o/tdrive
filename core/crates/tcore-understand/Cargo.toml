@@ -1,0 +1,23 @@
+[package]
+name = "tcore-understand"
+description = "Photo understanding: the per-photo record, encrypted-at-rest index bundles (plaintext side), offline search, offline reverse geocoder and analysis leases"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Pure logic: no I/O, no crypto, no database. `tcore-app` encrypts the bundles and stores them
+# on the user's storage; the platform analyzers (Vision + Foundation Models on Apple, later ONNX
+# on Windows) fill the records through `tcore-ffi`. Builds for wasm32 too (web search later).
+[dependencies]
+# Case- and diacritics-insensitive text (MIT OR Apache-2.0), same version as tcore-meta.
+unicode-normalization = "0.1.25"
+# zlib for bundles and the geocoder table (MIT OR Zlib OR Apache-2.0), pure Rust.
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+
+[dev-dependencies]
+
+[lints]
+workspace = true

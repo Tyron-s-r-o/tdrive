@@ -1,0 +1,45 @@
+[package]
+name = "tcore-meta"
+description = "Metadata operations, op-log verification and the local SQLite database"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Third-party versions are set here rather than in [workspace.dependencies], like
+# tcore-crypto and tcore-format, so this crate never edits the shared workspace manifest
+# concurrently with other crates. Decisions and reasons: NOTES.md.
+[dependencies]
+tcore-crypto = { workspace = true }
+tcore-format = { workspace = true }
+# Only the local database (`db`, feature `db`) uses these three.
+tcore-store = { workspace = true, optional = true }
+tcore-transfer = { workspace = true, optional = true }
+# SQLite: rusqlite (MIT) with the SQLite amalgamation compiled in ("bundled", public domain).
+# No default features: they pull a wasm backend and the statement cache is enabled explicitly.
+rusqlite = { version = "0.40.2", default-features = false, features = ["bundled", "cache", "backup"], optional = true }
+# Unicode NFC for name comparison (MIT OR Apache-2.0).
+unicode-normalization = "0.1.25"
+
+[dev-dependencies]
+tcore-crypto = { workspace = true, features = ["test-util"] }
+proptest = "1.12"
+
+# wasm32 (web client): getrandom 0.2 has no browser source without a feature. `custom`
+# without a registered source fails closed, as in tcore-share-wasm; native builds are unaffected.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["custom"] }
+
+[features]
+default = ["db"]
+# The local SQLite database (`db`). Off = the op schema, apply, verify, sealing and `MemTree`
+# only, which build for wasm32-unknown-unknown (the web client).
+db = ["dep:rusqlite", "dep:tcore-store", "dep:tcore-transfer"]
+# Deterministic randomness and crash-injection helpers for tests and the simulation in
+# tcore-sync. Never enabled in app builds.
+test-util = ["tcore-crypto/test-util"]
+
+[lints]
+workspace = true

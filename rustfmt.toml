@@ -1,0 +1,10 @@
+# Formatting for every Rust crate that has no rustfmt.toml of its own (rustfmt looks in the
+# crate's directory and then upwards): tools/takeout-import and tools/photo-index. The same
+# settings as core/rustfmt.toml and server/rustfmt.toml, which take precedence in their trees;
+# keep the three in step.
+edition = "2024"
+max_width = 100
+newline_style = "Unix"
+use_field_init_shorthand = true
+use_try_shorthand = true
+use_small_heuristics = "Max"

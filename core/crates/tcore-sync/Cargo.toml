@@ -1,0 +1,29 @@
+[package]
+name = "tcore-sync"
+description = "Sync engine: op-log verification, three trees, planner, garbage collection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+tcore-crypto.workspace = true
+tcore-format.workspace = true
+tcore-meta.workspace = true
+tcore-store.workspace = true
+tcore-transfer.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+futures.workspace = true
+zeroize = "1.8"
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "fs", "io-util"] }
+
+[dev-dependencies]
+tcore-crypto = { workspace = true, features = ["test-util"] }
+tcore-store = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

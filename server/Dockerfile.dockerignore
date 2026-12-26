@@ -1,0 +1,11 @@
+# The build context is the root of the repository. The image needs the core crates and the server.
+*
+!LICENSE
+!core/Cargo.toml
+!core/crates
+!server
+**/target
+**/.DS_Store
+server/data
+server/secrets
+server/share-viewer/test

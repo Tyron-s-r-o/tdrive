@@ -1,0 +1,23 @@
+# Build output
+target/
+node_modules/
+*.profraw
+
+# Data, secrets and configuration of a server run from the checkout
+/server/data/
+/server/secrets/
+/server/config.toml
+*.sqlite3
+*.sqlite3-*
+*.pem
+*.key
+*.p8
+.env
+
+# Operating systems and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~

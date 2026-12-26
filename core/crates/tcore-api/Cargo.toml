@@ -1,0 +1,78 @@
+[package]
+name = "tcore-api"
+description = "Client of the tdrive-server protocol: accounts (OPAQUE), sessions, key material, op log, WebSocket feed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Third-party versions are set here rather than in [workspace.dependencies]: this crate and
+# tcore-crypto choose theirs together with opaque-ke (see crates/tcore-crypto/NOTES.md).
+[dependencies]
+tcore-crypto = { path = "../tcore-crypto" }
+# Envelope (sealed storage connection, device names) and op-log hashes only; no JSON manifest.
+tcore-format = { path = "../tcore-format", default-features = false }
+
+# OPAQUE: exactly the version and suite the server pins (docs/format/keys.md §6).
+# rand_core 0.6 / sha2 0.10 are the generation opaque-ke 4.0.1 and tcore-crypto already use, so
+# no second copy of a primitive is linked.
+opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255", "argon2"] }
+rand_core = { version = "0.6.4", features = ["getrandom"] }
+sha2 = { version = "0.10.9", default-features = false }
+zeroize = { version = "1.8", features = ["derive", "serde"] }
+
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+base64ct = { version = "1.8", features = ["alloc"] }
+
+async-trait.workspace = true
+bytes.workspace = true
+futures.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "net", "macros", "io-util"], optional = true }
+
+# HTTP/1.1 client. `rustls` = rustls with the aws-lc-rs provider (already linked by russh) and
+# rustls-platform-verifier; no system proxy, no HTTP/2, no cookies, no decompression.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"], optional = true }
+rustls = { version = "0.23.48", default-features = false, features = ["std", "tls12", "aws_lc_rs", "prefer-post-quantum"], optional = true }
+# Certificates are verified by the operating system (Security.framework on Apple platforms).
+rustls-platform-verifier = { version = "0.7.1", optional = true }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "aws_lc_rs"], optional = true }
+# WebSocket protocol only; TCP and TLS are set up by this crate with the same rustls config.
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"], optional = true }
+
+[dev-dependencies]
+# Share ids, access tokens and manifest sizes for the share-link tests (wasm-safe, no I/O).
+tcore-share = { path = "../tcore-share" }
+# Self dev-dependency: tests use cheap Argon2 parameters (feature `test-util`).
+tcore-api = { path = ".", features = ["test-util"] }
+tcore-crypto = { path = "../tcore-crypto" }
+tokio = { workspace = true, features = ["rt-multi-thread", "process", "macros", "io-util", "net", "time"] }
+# A self-signed certificate for the "TLS is really verified" test.
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
+
+# wasm32 (web client): getrandom 0.2 has no browser source without a feature. `custom`
+# without a registered source fails closed, as in tcore-share-wasm; native builds are unaffected.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["custom"] }
+
+[features]
+default = ["net"]
+# The HTTP/WebSocket client (reqwest, Tokio, rustls). Off = only what needs no network stack and
+# builds for wasm32-unknown-unknown. Today that is just the re-exported id and key
+# types; modules move out of the gate as they are made I/O-free.
+net = [
+    "dep:tokio",
+    "dep:reqwest",
+    "dep:rustls",
+    "dep:rustls-platform-verifier",
+    "dep:tokio-rustls",
+    "dep:tokio-tungstenite",
+]
+# Cheap Argon2 parameters for tests (`KsfPolicy::insecure_for_tests`). Never enable in app builds:
+# the KSF cost protects passwords against offline guessing after a server compromise.
+test-util = []
+
+[lints]
+workspace = true

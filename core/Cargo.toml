@@ -1,0 +1,70 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/Tyron-s-r-o/tdrive"
+publish = false
+
+[workspace.dependencies]
+# Internal crates
+tcore-crypto = { path = "crates/tcore-crypto" }
+tcore-format = { path = "crates/tcore-format" }
+tcore-store = { path = "crates/tcore-store" }
+tcore-meta = { path = "crates/tcore-meta" }
+tcore-sync = { path = "crates/tcore-sync" }
+tcore-transfer = { path = "crates/tcore-transfer" }
+
+# External crates. Keep this list short: the crypto and SQLite crates
+# are chosen and pinned by the crates that use them (see crates/*/NOTES.md).
+# Default features off: the FFI crate needs only the scaffolding macros; the
+# bindgen CLI and cargo-metadata support belong to crates/uniffi-bindgen.
+uniffi = { version = "0.33", default-features = false }
+# The core's async runtime: one multi-threaded Tokio runtime owned by tcore-ffi.
+# Crates enable the features
+# they use; default features stay off.
+tokio = { version = "1.54", default-features = false }
+# Storage layer: the SFTP engine, used at the RawSftpSession level with russh's default features
+# (see crates/tcore-store/NOTES.md).
+russh = "0.66"
+russh-sftp = "4.0"
+async-trait = "0.1"
+bytes = "1.12"
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+sha2 = "0.11"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+
+# Debug builds (and tests): line tables for our crates, no debug info for dependencies. Full debug
+# info made `target/debug` grow past 60 GB; backtraces keep file and line with this.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+
+# The share viewer's WebAssembly module (`make share-wasm`, crates/tcore-share-wasm): small and
+# without unwinding. Used only with `--target wasm32-unknown-unknown --profile wasm`.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
