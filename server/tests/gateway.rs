@@ -153,6 +153,17 @@ async fn wait_state(
     }
 }
 
+/// Waits until the temp disk accounting is back at zero: an upload's files are removed, and their
+/// size given back, right after it is marked stored.
+async fn wait_temp_free(server: &TestServer) {
+    let ledger = &server.state.gateway.as_ref().unwrap().ledger;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    while ledger.total() != 0 {
+        assert!(tokio::time::Instant::now() < deadline, "{} bytes still charged", ledger.total());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// Opens a delivered sealed upload with the account's identity key and decrypts its segments.
 fn decrypt(inbox: &Path, target: &str, keys: &Keys) -> Vec<u8> {
     let env = std::fs::read(inbox.join(format!("{target}.env"))).expect("envelope delivered");
@@ -609,7 +620,6 @@ async fn slow_storage_applies_back_pressure_on_temp_disk() {
     let data = test_data(100 * 1024, 299);
     let (_, fin) = uc::full_upload(&t, &data, Some(11), false).await.unwrap();
     assert_eq!(fin.status, 201);
-    let state = e.server.state.gateway.as_ref().unwrap();
     wait_state(
         &e.server,
         &e.user.first.token,
@@ -618,7 +628,7 @@ async fn slow_storage_applies_back_pressure_on_temp_disk() {
         60,
     )
     .await;
-    assert_eq!(state.ledger.total(), 0, "temp disk accounting returns to zero");
+    wait_temp_free(&e.server).await;
     assert_eq!(std::fs::read_dir(&e.server.config.gateway.temp_dir).unwrap().count(), 0);
 }
 
@@ -995,7 +1005,7 @@ async fn soak_uploads_with_cuts_and_storage_flaps() {
         wait_state(&e.server, &e.user.first.token, id, "stored", 120).await;
         assert_eq!(&decrypt(&e.inbox(), target, &e.user.keys), data);
     }
-    assert_eq!(e.server.state.gateway.as_ref().unwrap().ledger.total(), 0);
+    wait_temp_free(&e.server).await;
 }
 
 /// The listener terminates TLS itself (rustls, ALPN `http/1.1` only), and the `104` survives it.

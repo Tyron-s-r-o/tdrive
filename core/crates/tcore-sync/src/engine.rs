@@ -125,6 +125,9 @@ struct Volatile {
     /// Uploads the uploader held back (their kind is paused): not asked for again until
     /// released.
     uploads_held: BTreeSet<BlobId>,
+    /// Uploads that ran when held ones were released: their "held" may answer the pause that
+    /// is over, so the first one does not count.
+    held_outdated: BTreeSet<BlobId>,
     cp_write_inflight: bool,
     /// Known devices whose checkpoint the last read did not find at all (see
     /// `on_checkpoints`): nothing is deleted while it is not empty.
@@ -801,8 +804,12 @@ impl<R: EngineRng> Engine<R> {
     }
 
     /// Uploads held back because their kind was paused may run again (the pause was lifted).
+    ///
+    /// An upload that is still running may have stopped for the pause already, without its
+    /// result being here: it is not held either, or it would wait for a release that has been.
     pub fn release_held_uploads(&mut self) {
         self.v.uploads_held.clear();
+        self.v.held_outdated.clone_from(&self.v.uploads_inflight);
     }
 
     /// Forgets the uploads' back-off: every waiting upload is tried at the next step (the person
@@ -1072,11 +1079,15 @@ impl<R: EngineRng> Engine<R> {
         now: u64,
     ) -> Result<(), EngineError> {
         self.v.uploads_inflight.remove(&blob);
+        let outdated = self.v.held_outdated.remove(&blob);
         if let Err(e) = r
             && e.0.contains(crate::spec::UPLOAD_HELD)
         {
-            // Paused: no failure, no back-off; it waits for the release.
-            self.v.uploads_held.insert(blob);
+            // Paused: no failure, no back-off; it waits for the release. (Asked again when the
+            // release came first; if it is paused again, the next answer holds it.)
+            if !outdated {
+                self.v.uploads_held.insert(blob);
+            }
             return Ok(());
         }
         let Ok((sha, size)) = r.as_ref().map(|x| *x) else {

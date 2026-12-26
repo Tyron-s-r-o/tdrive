@@ -228,6 +228,8 @@ struct Inner {
     /// Photo adoption: when this open profile first saw each upload it has no record of in the
     /// gateway's list (adoption clock, ms), see [`UNRECORDED_SIGHTING_GRACE`].
     photo_seen: Mutex<std::collections::HashMap<[u8; 16], u64>>,
+    /// Adoptions in progress, by upload name (see `Profile::adopt_upload`): one at a time each.
+    photo_adopting: Mutex<std::collections::HashMap<[u8; 16], Arc<tokio::sync::Mutex<()>>>>,
     /// Tests: how far ahead of the system clock the adoption pass reads the time (ms).
     #[cfg(feature = "test-util")]
     photo_clock_ahead_ms: std::sync::atomic::AtomicU64,
@@ -589,6 +591,7 @@ impl Profile {
                 u64::try_from(UNRECORDED_ADOPTION_GRACE.as_millis()).unwrap_or(u64::MAX - 1),
             ),
             photo_seen: Mutex::new(std::collections::HashMap::new()),
+            photo_adopting: Mutex::new(std::collections::HashMap::new()),
             #[cfg(feature = "test-util")]
             photo_clock_ahead_ms: std::sync::atomic::AtomicU64::new(0),
             #[cfg(feature = "test-util")]

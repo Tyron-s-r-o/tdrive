@@ -117,7 +117,12 @@ async fn adopt(p: &Profile, req: &AdoptionRequest) -> AdoptionOutcome {
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    panic!("adoption never finished, last answer {last:?}");
+    panic!(
+        "adoption never finished, last answer {last:?}; {:?}; {:?}; {:?}",
+        p.status(),
+        p.transfers(),
+        p.diagnostic_log(20)
+    );
 }
 
 fn draft(source: &str) -> AssetDraft {
@@ -265,4 +270,31 @@ async fn an_adoption_whose_staged_copy_is_gone_is_submitted_again_from_the_inbox
     assert_adopted_once(&a.profile, &req, &body, &sshd).await;
     assert!(a.profile.uploads_missing_source().unwrap().is_empty());
     a.profile.shutdown().await;
+}
+
+/// The app and the background pass adopt the same upload at the same time. They used to write
+/// the same staged file together, so that one failed, or submitted a copy the other was still
+/// writing. One runs after the other: every call answers, there is one copy, and it is whole.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn adopting_one_upload_at_the_same_time_stages_it_once() {
+    let Some(sshd) = sshd() else { return };
+    let server = TestServer::start().await;
+    let a = setup(&server, &sshd, "adopt-twice").await;
+    let p = &a.profile;
+    let body = content(3_000_000, 13, b"ADOPTED-TWICE");
+    p.set_photo_uploads_paused(true).await;
+    let r = upload(&server, p, &body).await;
+    let req = AdoptionRequest::from_result(&r, draft("library/twice")).unwrap();
+    let call = || p.adopt_upload(req.clone(), Duration::ZERO);
+    let (first, second, third, pass) = tokio::join!(call(), call(), call(), p.adopt_pending());
+    for got in [first, second, third] {
+        assert_eq!(got.unwrap(), AdoptionOutcome::Pending("submitted".into()));
+    }
+    pass.unwrap();
+    let copies = adopt_copies(&a.dir);
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    assert!(std::fs::read(&copies[0]).unwrap() == body, "the copy is whole");
+    p.set_photo_uploads_paused(false).await;
+    assert_adopted_once(p, &req, &body, &sshd).await;
+    p.shutdown().await;
 }

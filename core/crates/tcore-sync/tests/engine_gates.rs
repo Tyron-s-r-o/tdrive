@@ -355,3 +355,63 @@ async fn the_executor_lists_a_bounded_step_after_the_cursor() {
     };
     assert!(stopped.yielded && stopped.last_unit.is_none() && stopped.blobs.is_empty());
 }
+
+/// Pause and resume in quick succession: an upload that stopped for the pause may answer only
+/// after the resume. It is asked for again; it used to count as held from then on and was never
+/// uploaded (until the next resume or a relaunch).
+#[test]
+fn an_upload_that_reports_the_pause_after_the_resume_is_asked_for_again() {
+    use tcore_meta::NodeId;
+    use tcore_sync::{FileContent, Intent, UPLOAD_HELD};
+    let uploads = |actions: &[Action]| -> Vec<tcore_crypto::BlobId> {
+        let blob = |a: &Action| match a {
+            Action::Upload { blob, .. } => Some(*blob),
+            _ => None,
+        };
+        actions.iter().filter_map(blob).collect()
+    };
+    let held = |blob| Input::Uploaded { blob, result: Err(StorageFailure(UPLOAD_HELD.into())) };
+
+    let mut e = engine("pause");
+    let mut now = 1_000;
+    let mut actions = ready(&mut e, now);
+    let file = Intent::CreateFile {
+        parent: NodeId::ROOT,
+        name: "a.txt".into(),
+        content: FileContent::Small(vec![1; 500]),
+        modified_ms: 1,
+        digest: None,
+    };
+    let _ = e.submit_intents(vec![file], now).expect("intent");
+    // The upload starts once the checkpoint that lists its blob is written.
+    for _ in 0..20 {
+        if !uploads(&actions).is_empty() {
+            break;
+        }
+        now += 10_000;
+        let written = actions.iter().find_map(|a| match a {
+            Action::WriteCheckpoint { device, revision, leases, .. } => {
+                Some(Input::CheckpointWritten {
+                    device: *device,
+                    revision: *revision,
+                    leases: leases.clone(),
+                    result: Ok(()),
+                })
+            }
+            _ => None,
+        });
+        actions = e.step(written.unwrap_or(Input::Tick), now).expect("step");
+    }
+    let [blob] = uploads(&actions)[..] else { panic!("one upload: {actions:?}") };
+
+    // Resumed while the upload runs; then its answer to the pause arrives.
+    e.release_held_uploads();
+    let actions = e.step(held(blob), now + 1).expect("late");
+    assert_eq!(uploads(&actions), [blob], "asked for again: {actions:?}");
+    // Paused (again): it is held, and only the next release frees it.
+    let actions = e.step(held(blob), now + 2).expect("held");
+    assert!(uploads(&actions).is_empty(), "{actions:?}");
+    assert!(uploads(&e.step(Input::Tick, now + 60_000).expect("tick")).is_empty());
+    e.release_held_uploads();
+    assert_eq!(uploads(&e.step(Input::Tick, now + 60_001).expect("tick")), [blob]);
+}

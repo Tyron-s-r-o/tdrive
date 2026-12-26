@@ -54,6 +54,19 @@ async fn idle(d: &Device) {
     assert_eq!(s.pending_changes, 0, "{s:?}");
 }
 
+/// Fetches what `other` has already synchronised. A device that was idle still counts as idle
+/// until it hears of the new changes, so [`idle`] alone could return before they arrive.
+async fn catch_up(d: &Device, other: &Device) {
+    let target = other.profile.status().applied_seq;
+    let deadline = tokio::time::Instant::now() + WAIT;
+    d.profile.sync_now();
+    while d.profile.status().applied_seq < target {
+        assert!(tokio::time::Instant::now() < deadline, "behind: {:?}", d.profile.status());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    idle(d).await;
+}
+
 fn source(d: &Device, name: &str, data: &[u8]) -> PathBuf {
     let dir = d.dir.join("sources");
     std::fs::create_dir_all(&dir).unwrap();
@@ -462,8 +475,7 @@ async fn concurrent_replace_and_edit_converge() {
     b.profile.update_file(old, &source(&b, "e", b"edited on B")).await.unwrap();
     b.profile.set_online(true).await;
     idle(&b).await;
-    a.profile.sync_now();
-    idle(&a).await;
+    catch_up(&a, &b).await;
     for d in [&a, &b] {
         assert_eq!(names(d, NodeId::ROOT), ["doc (conflict).txt", "doc.txt"]);
         let n = d.profile.item(new).unwrap();
@@ -500,8 +512,7 @@ async fn create_into_trashed_parent_outcome() {
     idle(&a).await;
     b.profile.set_online(true).await;
     idle(&b).await;
-    a.profile.sync_now();
-    idle(&a).await;
+    catch_up(&a, &b).await;
     for d in [&a, &b] {
         assert_eq!(names(d, NodeId::ROOT), ["x.txt"], "rescued to the parent");
         assert_eq!(trash(d).iter().map(|e| e.id).collect::<Vec<_>>(), [f]);
@@ -526,8 +537,7 @@ async fn concurrent_same_name_upload_two_devices_gets_conflict_copy() {
     idle(&b).await;
     a.profile.set_online(true).await;
     idle(&a).await;
-    b.profile.sync_now();
-    idle(&b).await;
+    catch_up(&b, &a).await;
     for d in [&a, &b] {
         assert_eq!(names(d, NodeId::ROOT), ["x (conflict).pdf", "x.pdf"]);
         assert_eq!(d.profile.item(xb).unwrap().name, "x.pdf", "B's op came first");

@@ -18,7 +18,7 @@ test-core: ## Test the core (its end-to-end tests build and start the server)
 	cd core && $(CARGO) test --workspace --locked --no-fail-fast
 
 test-server: ## Test the server
-	cd server && $(CARGO) test --locked
+	cd server && $(CARGO) test --locked --no-fail-fast
 
 test-tools: ## Test tools/takeout-import
 	cd tools/takeout-import && $(CARGO) test --all-features --locked

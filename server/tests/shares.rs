@@ -1321,13 +1321,17 @@ async fn reports_are_always_accepted_stored_without_link_keys_and_mailed() {
         );
         assert_eq!(contact.as_deref(), Some("me@example.org"));
     }
-    let mails: Vec<_> = env
-        .server
-        .mailer
-        .messages()
-        .into_iter()
-        .filter(|m| m.kind == MailKind::ShareReport)
-        .collect();
+    // A report is mailed after it is stored.
+    let report_mails = || -> Vec<_> {
+        env.server
+            .mailer
+            .messages()
+            .into_iter()
+            .filter(|m| m.kind == MailKind::ShareReport)
+            .collect()
+    };
+    wait_until("both reports mailed", || report_mails().len() >= 2).await;
+    let mails = report_mails();
     assert_eq!(mails.len(), 2);
     assert_eq!(mails[0].to, "abuse@example.org");
     assert!(mails[0].body.contains(key), "the mail carries the text as written");

@@ -160,6 +160,9 @@ async fn clients_that_never_read_hold_little_memory_and_are_cut_off() {
     let server = TestServer::start_with(|c| {
         base(c);
         c.server.send_grace_secs = 3;
+        // Requests refused while the budget is used up get a short answer; such a connection is
+        // closed as an idle one, well within the wait below.
+        c.server.header_read_timeout_secs = 5;
     })
     .await;
     let Some(h) = heavy(&server).await else { return };
@@ -187,11 +190,18 @@ async fn clients_that_never_read_hold_little_memory_and_are_cut_off() {
     assert!(most > 0, "the budget is used");
     assert!(most <= 4 * MIB, "one account holds a quarter of the budget at most: {most}");
 
-    // The server hangs up without being read from; nothing stays reserved.
-    let deadline = Instant::now() + Duration::from_secs(45);
-    while server.state.responses.in_use() > 0 {
-        assert!(Instant::now() < deadline, "still {} reserved", server.state.responses.in_use());
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    // The server hangs up without being read from; nothing stays reserved. For a while, not just
+    // at one moment: between two responses the next request may still be on its way to its share,
+    // and would then be sent in full to the reader below.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut free_since = Instant::now();
+    while free_since.elapsed() < Duration::from_secs(3) {
+        let in_use = server.state.responses.in_use();
+        if in_use > 0 {
+            free_since = Instant::now();
+        }
+        assert!(Instant::now() < deadline, "still {in_use} reserved");
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
     for s in &mut silent {
         let end = tokio::time::timeout(

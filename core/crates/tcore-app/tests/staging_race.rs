@@ -144,13 +144,20 @@ async fn a_lost_copy_is_listed_and_fails_as_source_missing() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(failed.as_deref(), Some("source_missing"));
-    let log = a.profile.diagnostic_log(50).unwrap();
+    // The log line follows the state.
     let hex = tcore_app::tree::node_id_text(node);
-    assert!(
-        log.iter().any(|e| e.kind == "upload_failed"
-            && e.detail.contains(&hex)
-            && e.detail.contains("code source_missing")),
-        "{log:?}"
-    );
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let log = a.profile.diagnostic_log(50).unwrap();
+        if log.iter().any(|e| {
+            e.kind == "upload_failed"
+                && e.detail.contains(&hex)
+                && e.detail.contains("code source_missing")
+        }) {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "{log:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     a.profile.shutdown().await;
 }

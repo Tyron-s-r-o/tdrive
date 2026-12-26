@@ -37,6 +37,7 @@
 #![allow(clippy::single_match_else, reason = "the failure arms clean up before they return")]
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -692,7 +693,19 @@ impl Profile {
         request: AdoptionRequest,
         wait: Duration,
     ) -> AppResult<AdoptionOutcome> {
+        // One adoption of an upload at a time: the app and the background pass find the same
+        // one at the same moment, and two would write one staged file and one record.
+        let turn = self.adoption_turn(&request.name);
+        let _turn = turn.lock().await;
         self.adopt_upload_once(request, wait, true).await
+    }
+
+    /// The lock of one upload's adoption; locks nobody holds or waits for are dropped.
+    fn adoption_turn(&self, name: &[u8; 16]) -> Arc<tokio::sync::Mutex<()>> {
+        let mut turns =
+            self.inner.photo_adopting.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+        Arc::clone(turns.entry(*name).or_default())
     }
 
     /// [`Self::adopt_upload`]; `recover`: a submitted adoption whose content can no longer
@@ -1325,7 +1338,13 @@ impl Profile {
         requests.sort_by_key(|q| q.asset.role.is_some_and(|role| role != ResourceRole::Original));
         let (mut verified, mut pending) = (0, 0);
         for req in requests {
-            match self.adopt_upload(req, Duration::ZERO).await {
+            // One the app is adopting right now is left to it (it may wait for minutes).
+            let turn = self.adoption_turn(&req.name);
+            let Ok(_turn) = turn.try_lock() else {
+                pending += 1;
+                continue;
+            };
+            match self.adopt_upload_once(req, Duration::ZERO, true).await {
                 Ok(AdoptionOutcome::Verified { .. }) => verified += 1,
                 Ok(_) | Err(_) => pending += 1,
             }
@@ -2794,7 +2813,7 @@ impl Profile {
     async fn collect_thumbnail_garbage_older_than(&self, min_age: Duration) -> AppResult<u64> {
         let r = self.inner.running()?;
         let gate = |r: &Running| {
-            let d = std::sync::Arc::clone(&r.driver);
+            let d = Arc::clone(&r.driver);
             async move { d.with_engine(|e| e.deletion_safe()).await.unwrap_or(false) }
         };
         let st = self.status();
