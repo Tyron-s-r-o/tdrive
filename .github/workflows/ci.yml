@@ -172,6 +172,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # Every job must say "success": a job that never got a runner is neither failed nor
+      # cancelled here. Only the sign-off check may be skipped (it runs on pull requests).
       - env:
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        run: test "$FAILED" = false
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'length > 0 and (to_entries | all(.value.result == "success"
+            or (.key == "sign-off" and .value.result == "skipped")))' <<<"$NEEDS"

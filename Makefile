@@ -15,7 +15,7 @@ help: ## List the commands
 test: test-core test-server test-tools ## Run the Rust tests
 
 test-core: ## Test the core (its end-to-end tests build and start the server)
-	cd core && $(CARGO) test --workspace --locked
+	cd core && $(CARGO) test --workspace --locked --no-fail-fast
 
 test-server: ## Test the server
 	cd server && $(CARGO) test --locked

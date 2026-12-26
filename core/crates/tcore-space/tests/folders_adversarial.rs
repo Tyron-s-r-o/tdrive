@@ -1116,7 +1116,8 @@ fn adversarial_checking_one_entry_does_not_cost_the_whole_folder() {
 /// over 200) replays its whole log in linear time. Measured 0.6 s in a release build and about
 /// 7 s in a debug build on an M-series Mac (before the fix: 4 s release for 20,000, 21 s for
 /// 40,000). Generous bounds: eight times the files may take at most 16x the time (quadratic is
-/// 64x), and 20,000 files at most 60 s in a debug build.
+/// 64x). The bound in seconds only stops a hopeless run: a small CI runner takes 180 s in a
+/// debug build.
 #[test]
 fn adversarial_benchmark_twenty_thousand_files_replay_linearly() {
     let _warm = replay_secs(200, 0);
@@ -1130,7 +1131,7 @@ fn adversarial_benchmark_twenty_thousand_files_replay_linearly() {
          in 200 folders; ratio {ratio:.1}"
     );
     assert!(ratio < 16.0, "8x the files took {ratio:.1}x the time ({small:.2} s -> {flat:.2} s)");
-    assert!(flat < 60.0 && spread < 60.0, "20,000 files: {flat:.1} s / {spread:.1} s");
+    assert!(flat < 600.0 && spread < 600.0, "20,000 files: {flat:.1} s / {spread:.1} s");
 }
 
 /// A measurement, not a check: `cargo test --release -p tcore-space
