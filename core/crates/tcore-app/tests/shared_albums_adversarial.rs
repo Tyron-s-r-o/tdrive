@@ -773,6 +773,9 @@ async fn adversarial_an_owner_device_with_a_stale_library_purges_nothing() {
     let a2 = device(&w.proxy.url(), "adv-stale-owner2", false).await;
     a2.profile.sign_in(&w.a_mail, PW.into(), "Mac 2").await.unwrap();
     a2.profile.wait_idle(WAIT).await;
+    // A new device learns of the album from the list, as in the apps.
+    let seen = a2.profile.shared_albums().await.unwrap();
+    assert_eq!(status_of(&seen, &id), SharedAlbumStatus::Active);
     assert_eq!(a2.profile.shared_album_items(&id).await.unwrap().len(), 2);
     assert_eq!(a2.profile.photo_album_members(w.album).unwrap().len(), 2);
     a2.profile.shutdown().await;
