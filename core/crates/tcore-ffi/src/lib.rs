@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn core_version_matches_the_package() {
         assert_eq!(core_version(), env!("CARGO_PKG_VERSION"));
-        assert!(!core_version().is_empty());
+        assert_ne!(core_version(), "");
     }
 
     #[test]

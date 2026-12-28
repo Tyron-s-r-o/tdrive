@@ -44,7 +44,7 @@ impl MemResolver {
     }
 
     fn sink(&self, name: &str) -> Vec<u8> {
-        self.sinks.lock().unwrap().get(name).map(|s| s.lock().unwrap().clone()).unwrap_or_default()
+        self.sinks.lock().unwrap().get(name).map_or_default(|s| s.lock().unwrap().clone())
     }
 }
 

@@ -390,7 +390,7 @@ impl FolderWatch {
             self.gone = true;
             return Ok(FolderChanges {
                 gone: true,
-                removed: self.last.take().map(|m| m.into_keys().collect()).unwrap_or_default(),
+                removed: self.last.take().map_or_default(|m| m.into_keys().collect()),
                 ..FolderChanges::default()
             });
         };

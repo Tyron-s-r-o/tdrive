@@ -648,7 +648,7 @@ impl Profile {
     }
 
     fn put_row(r: &Running, row: &AdoptionRow) -> AppResult<()> {
-        r.read(|c| pdb::put_adoption(c, row))?;
+        r.read_index(|c| pdb::put_adoption(c, row))?;
         Ok(())
     }
 
@@ -1126,7 +1126,7 @@ impl Profile {
         }
         let role = request.asset.role.unwrap_or(ResourceRole::Original);
         if role == ResourceRole::Original {
-            let live = r.read(|c| -> AppResult<Vec<NodeId>> {
+            let live = r.read_index(|c| -> AppResult<Vec<NodeId>> {
                 pdb::refresh_index(c)?;
                 let mut out = Vec::new();
                 for id in pdb::by_digest(c, &digest)? {
@@ -1957,7 +1957,7 @@ impl Profile {
     /// Database failures.
     pub fn photo_sections(&self, scale: Scale, filter: TimelineFilter) -> AppResult<Vec<Section>> {
         let r = self.inner.running()?;
-        r.read(|c| -> AppResult<Vec<Section>> {
+        r.read_index(|c| -> AppResult<Vec<Section>> {
             pdb::refresh_index(c)?;
             Ok(pdb::sections(c, scale, filter)?)
         })
@@ -1973,7 +1973,7 @@ impl Profile {
     /// Database failures.
     pub fn photo_changed_days(&self, after: u64) -> AppResult<(u64, Option<Vec<i32>>)> {
         let r = self.inner.running()?;
-        r.read(|c| -> AppResult<_> { Ok(pdb::changed_days(c, after)?) })
+        r.read_index(|c| -> AppResult<_> { Ok(pdb::changed_days(c, after)?) })
     }
 
     /// Day sections of `days` only (newest first; days without assets in the filter left out).
@@ -1987,7 +1987,7 @@ impl Profile {
         days: &[i32],
     ) -> AppResult<Vec<Section>> {
         let r = self.inner.running()?;
-        r.read(|c| -> AppResult<Vec<Section>> {
+        r.read_index(|c| -> AppResult<Vec<Section>> {
             pdb::refresh_index(c)?;
             Ok(pdb::day_sections(c, filter, days)?)
         })
@@ -2002,7 +2002,7 @@ impl Profile {
     /// Database failures.
     pub fn photo_counts(&self, trashed: bool, hidden: bool) -> AppResult<pdb::KindCounts> {
         let r = self.inner.running()?;
-        r.read(|c| -> AppResult<pdb::KindCounts> {
+        r.read_index(|c| -> AppResult<pdb::KindCounts> {
             pdb::refresh_index(c)?;
             Ok(pdb::counts(c, trashed, hidden)?)
         })
@@ -2022,7 +2022,7 @@ impl Profile {
         limit: usize,
     ) -> AppResult<Vec<IndexRow>> {
         let r = self.inner.running()?;
-        r.read(|c| -> AppResult<Vec<IndexRow>> {
+        r.read_index(|c| -> AppResult<Vec<IndexRow>> {
             pdb::refresh_index(c)?;
             Ok(pdb::page(c, filter, within, after, limit.clamp(1, 2000))?)
         })
@@ -2035,7 +2035,7 @@ impl Profile {
     /// Database failures.
     pub fn photo_duplicates(&self, digest: &[u8; 32]) -> AppResult<Vec<NodeId>> {
         let r = self.inner.running()?;
-        r.read(|c| -> AppResult<Vec<NodeId>> {
+        r.read_index(|c| -> AppResult<Vec<NodeId>> {
             pdb::refresh_index(c)?;
             Ok(pdb::by_digest(c, digest)?)
         })
@@ -2314,7 +2314,7 @@ impl Profile {
         to_ms: i64,
     ) -> AppResult<Vec<pdb::IndexRow>> {
         let r = self.inner.running()?;
-        r.read(|c| -> AppResult<Vec<pdb::IndexRow>> {
+        r.read_index(|c| -> AppResult<Vec<pdb::IndexRow>> {
             pdb::refresh_index(c)?;
             Ok(pdb::in_time_window(c, from_ms, to_ms)?)
         })

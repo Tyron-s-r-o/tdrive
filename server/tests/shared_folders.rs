@@ -340,14 +340,11 @@ async fn inbox_names(
     space: &[u8; 16],
 ) -> (StatusCode, Vec<(String, i64)>) {
     let r = server.api().get(&format!("/v1/spaces/{}/inbox", sid(space)), Some(token)).await;
-    let list = r.body["objects"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|o| (o["name"].as_str().unwrap().to_owned(), o["size"].as_i64().unwrap()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let list = r.body["objects"].as_array().map_or_default(|a| {
+        a.iter()
+            .map(|o| (o["name"].as_str().unwrap().to_owned(), o["size"].as_i64().unwrap()))
+            .collect()
+    });
     (r.status, list)
 }
 

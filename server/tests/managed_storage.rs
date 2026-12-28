@@ -633,11 +633,9 @@ fn slot_home(e: &Env, slot: &str) -> std::path::PathBuf {
 
 /// Names in a directory, sorted (empty when it does not exist).
 fn dir_entries(dir: &std::path::Path) -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(dir)
-        .map(|r| {
-            r.filter_map(Result::ok).map(|d| d.file_name().to_string_lossy().into_owned()).collect()
-        })
-        .unwrap_or_default();
+    let mut v: Vec<String> = std::fs::read_dir(dir).map_or_default(|r| {
+        r.filter_map(Result::ok).map(|d| d.file_name().to_string_lossy().into_owned()).collect()
+    });
     v.sort();
     v
 }

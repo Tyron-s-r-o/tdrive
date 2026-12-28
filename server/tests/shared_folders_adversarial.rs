@@ -344,14 +344,11 @@ async fn inbox_names(
     space: &[u8; 16],
 ) -> (StatusCode, Vec<(String, i64)>) {
     let r = server.api().get(&format!("/v1/spaces/{}/inbox", sid(space)), Some(token)).await;
-    let list = r.body["objects"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|o| (o["name"].as_str().unwrap().to_owned(), o["size"].as_i64().unwrap()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let list = r.body["objects"].as_array().map_or_default(|a| {
+        a.iter()
+            .map(|o| (o["name"].as_str().unwrap().to_owned(), o["size"].as_i64().unwrap()))
+            .collect()
+    });
     (r.status, list)
 }
 
@@ -375,15 +372,11 @@ async fn inbox_rows(server: &TestServer, space: &[u8; 16]) -> Vec<(String, i64)>
 }
 
 fn files_in(dir: &Path) -> BTreeMap<String, u64> {
-    std::fs::read_dir(dir)
-        .map(|rd| {
-            rd.flatten()
-                .map(|e| {
-                    (e.file_name().to_string_lossy().into_owned(), e.metadata().unwrap().len())
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    std::fs::read_dir(dir).map_or_default(|rd| {
+        rd.flatten()
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), e.metadata().unwrap().len()))
+            .collect()
+    })
 }
 
 /// A large file is many segments, and a client sends several at once. Two members with their

@@ -334,11 +334,9 @@ impl TreeRead for MemTree {
     }
 
     fn children(&self, parent: NodeId) -> MetaResult<Vec<Node>> {
-        Ok(self
-            .children
-            .get(&parent)
-            .map(|set| set.iter().filter_map(|id| self.nodes.get(id).cloned()).collect())
-            .unwrap_or_default())
+        Ok(self.children.get(&parent).map_or_default(|set| {
+            set.iter().filter_map(|id| self.nodes.get(id).cloned()).collect()
+        }))
     }
 
     fn name_taken(&self, parent: NodeId, key: &str, except: NodeId) -> MetaResult<bool> {

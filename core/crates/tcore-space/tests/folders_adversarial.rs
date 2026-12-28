@@ -447,7 +447,7 @@ fn adversarial_random_histories_reach_one_tree_on_every_device() {
                 6 | 7 => {
                     // A move: anywhere, also into itself and below itself.
                     let item = pick(&mut dice, &known);
-                    let to = parent(&mut dice, &known).map(|p| hex(&p)).unwrap_or_default();
+                    let to = parent(&mut dice, &known).map_or_default(|p| hex(&p));
                     let body = EditBody { item, parent: Some(to), ..EditBody::default() };
                     let Some(e) = w.try_by(who, Kind::EditItem, &body) else { continue };
                     w.put(e)
@@ -953,7 +953,7 @@ fn adversarial_moves_never_make_a_cycle_or_a_tree_too_deep() {
     assert!(done(&w.dir(0, c, Some(b), "C")));
     let mv = |item: ItemId, to: Option<ItemId>| EditBody {
         item,
-        parent: Some(to.map(|p| hex(&p)).unwrap_or_default()),
+        parent: Some(to.map_or_default(|p| hex(&p))),
         ..EditBody::default()
     };
     for (item, to) in [(a, a), (a, b), (a, c), (b, c), (b, b)] {

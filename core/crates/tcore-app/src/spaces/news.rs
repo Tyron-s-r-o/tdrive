@@ -189,7 +189,7 @@ impl Profile {
             let (Ok(store), Ok(space)) = (self.space_store(), unhex16(id)) else {
                 return BTreeMap::new();
             };
-            store.local(&space).ok().flatten().map(|l| l.emails).unwrap_or_default()
+            store.local(&space).ok().flatten().map_or_default(|l| l.emails)
         };
         let emails = known();
         if authors.iter().all(|a| emails.contains_key(a)) {

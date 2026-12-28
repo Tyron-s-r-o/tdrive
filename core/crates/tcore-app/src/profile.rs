@@ -174,7 +174,52 @@ impl std::fmt::Debug for Running {
 impl Running {
     fn read<T>(&self, f: impl FnOnce(&rusqlite_shim::Conn) -> T) -> T {
         let db = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
+        snapshot(db.conn(), f)
+    }
+
+    /// [`Self::read`] for calls that first bring the photo index up to date (or write another
+    /// record of this connection): these open their own write transactions, so `f` does not run
+    /// on one snapshot.
+    fn read_index<T>(&self, f: impl FnOnce(&rusqlite_shim::Conn) -> T) -> T {
+        let db = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
         f(db.conn())
+    }
+}
+
+/// Runs `f` on one snapshot of the database. The engine writes on another connection: without
+/// this, two statements of one read could see the state before and after a change. A pending
+/// change that was confirmed between them was in neither (a new album was "not an album").
+fn snapshot<T>(conn: &rusqlite_shim::Conn, f: impl FnOnce(&rusqlite_shim::Conn) -> T) -> T {
+    let tx = conn.unchecked_transaction().ok();
+    let out = f(conn);
+    if let Some(tx) = tx {
+        let _ = tx.commit();
+    }
+    out
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::{Db, snapshot};
+
+    #[test]
+    fn one_read_sees_one_state_of_the_database() {
+        let dir = std::env::temp_dir().join(format!("tcore-app-snapshot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.sqlite3");
+        let (writer, reader) = (Db::open(&path).unwrap(), Db::open(&path).unwrap());
+        writer.conn().execute_batch("CREATE TABLE t (x); INSERT INTO t VALUES (1);").unwrap();
+        let count = |c: &tcore_meta::db::Connection| -> i64 {
+            c.query_row("SELECT count(*) FROM t", [], |r| r.get(0)).unwrap()
+        };
+        let seen = snapshot(reader.conn(), |c| {
+            let before = count(c);
+            writer.conn().execute_batch("INSERT INTO t VALUES (2);").unwrap();
+            (before, count(c))
+        });
+        assert_eq!(seen, (1, 1));
+        assert_eq!(snapshot(reader.conn(), count), 2, "the next read sees the change");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -3164,10 +3209,9 @@ impl Profile {
                 let _ = std::fs::remove_dir_all(e.path());
                 continue;
             };
-            let have: BTreeSet<u32> = jobs
-                .get(&id)
-                .map(|v| v.iter().filter_map(|j| transfers::export_of(j).map(|x| x.1)).collect())
-                .unwrap_or_default();
+            let have: BTreeSet<u32> = jobs.get(&id).map_or_default(|v| {
+                v.iter().filter_map(|j| transfers::export_of(j).map(|x| x.1)).collect()
+            });
             if let Some((_, layout, _)) = meta.layout() {
                 for s in (0..layout.segment_count()).filter(|s| !have.contains(s)) {
                     if let Some(spec) = transfers::export_job(id, &meta, s) {

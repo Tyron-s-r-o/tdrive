@@ -414,7 +414,7 @@ pub(crate) fn definite_refusal(e: &ApiError) -> bool {
 
 /// A media type from a file name (for drive files and local files without one).
 pub(crate) fn mime_for_name(name: &str) -> &'static str {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name.rsplit_once('.').map_or_default(|(_, e)| e.to_ascii_lowercase());
     match ext.as_str() {
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",

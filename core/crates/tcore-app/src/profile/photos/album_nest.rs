@@ -154,10 +154,7 @@ impl Profile {
                 };
                 let folder = kind == 2;
                 if !folder {
-                    paths.insert(
-                        e.id,
-                        m.get(K_IN).map(|v| nest::in_of_value(v)).unwrap_or_default(),
-                    );
+                    paths.insert(e.id, m.get(K_IN).map_or_default(|v| nest::in_of_value(v)));
                 }
                 slots.push(Slot {
                     id: e.id,

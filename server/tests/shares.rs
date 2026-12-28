@@ -246,7 +246,7 @@ async fn public(
     let resp = req.send().await.expect("share listener answers");
     let status = resp.status();
     let headers = resp.headers().clone();
-    let body = resp.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
+    let body = resp.bytes().await.map_or_default(|b| b.to_vec());
     Pub { status, headers, body }
 }
 

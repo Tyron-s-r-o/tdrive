@@ -282,7 +282,7 @@ fn touch_subtree(items: &mut BTreeMap<ItemId, Item>, idx: &Index, id: &ItemId, s
 
 /// What a folder entry needs to know about the item it moves or renames before and after.
 fn placement(item: &Item) -> (Option<ItemId>, String) {
-    (parent_of(item), item.manifest.name.as_deref().map(name_key).unwrap_or_default())
+    (parent_of(item), item.manifest.name.as_deref().map_or_default(name_key))
 }
 
 /// A folder entry that passed every check: what it changes.
@@ -458,7 +458,7 @@ impl SpaceState {
         match op {
             FolderOp::Add(m) => {
                 let parent = parse_parent(m.parent.as_deref()).ok().flatten();
-                let key = m.name.as_deref().map(name_key).unwrap_or_default();
+                let key = m.name.as_deref().map_or_default(name_key);
                 let id = m.item;
                 let item = Item {
                     manifest: m,

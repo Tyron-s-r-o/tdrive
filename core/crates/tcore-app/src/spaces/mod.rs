@@ -560,7 +560,7 @@ impl Profile {
                     id: hex(p),
                     title: String::new(),
                     is_owner: false,
-                    owner: local.owner().map(|o| hex(&o)).unwrap_or_default(),
+                    owner: local.owner().map_or_default(|o| hex(&o)),
                     item_count: 0,
                     trashed_count: 0,
                     member_count: 0,
@@ -663,8 +663,7 @@ impl Profile {
             .api
             .space_members(&space, &cancel)
             .await
-            .map(|m| m.into_iter().map(|m| (m.account, m.email)).collect())
-            .unwrap_or_default();
+            .map_or_default(|m| m.into_iter().map(|m| (m.account, m.email)).collect());
         remember_emails(&store, &space, emails.iter().map(|(a, e)| (*a, e.as_str())))?;
         let my_card = me.sk.card();
         let verified = store.verified()?;

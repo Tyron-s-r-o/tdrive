@@ -193,7 +193,7 @@ pub fn parse_node(text: &str) -> Result<NodeId, LibError> {
 }
 
 fn mime_of(name: &str) -> &'static str {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name.rsplit_once('.').map_or_default(|(_, e)| e.to_ascii_lowercase());
     match ext.as_str() {
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",

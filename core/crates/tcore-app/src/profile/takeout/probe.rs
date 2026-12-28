@@ -31,7 +31,7 @@ const HEAD: u64 = 512 * 1024;
 /// Probes the file at `path`; never fails (unknown = zeros).
 #[must_use]
 pub fn probe_path(path: &std::path::Path) -> MediaProbe {
-    std::fs::File::open(path).ok().map(|mut f| probe(&mut f)).unwrap_or_default()
+    std::fs::File::open(path).ok().map_or_default(|mut f| probe(&mut f))
 }
 
 /// Probes a seekable stream.

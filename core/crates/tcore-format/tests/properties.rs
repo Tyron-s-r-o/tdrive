@@ -44,7 +44,7 @@ fn encrypt(params: ContentParams, data: &[u8], pieces: &[usize]) -> Vec<Vec<u8>>
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
-    /// locate ∘ plaintext_offset = id, and the mapping agrees with the layout.
+    /// `locate ∘ plaintext_offset` = id, and the mapping agrees with the layout.
     #[test]
     fn offset_mapping_is_consistent(p in params(), offset in 0u64..1_000_000) {
         let pos = p.locate(offset).unwrap();

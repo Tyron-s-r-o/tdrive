@@ -1555,18 +1555,14 @@ impl World {
         // without a checkpoint holds no position the collector could wait for (a halted
         // device that never wrote one is simply behind). Restored backups are skipped (their
         // view is older than their own checkpoints on the box, which the collector relied on).
-        let known: BTreeSet<DeviceId> = self.devs[by]
-            .engine
-            .as_ref()
-            .map(|e| {
-                let c = e.db().conn();
-                c.cp_devices()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|d| c.cp_seen(*d).ok().flatten().is_some_and(|s| !s.retired))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let known: BTreeSet<DeviceId> = self.devs[by].engine.as_ref().map_or_default(|e| {
+            let c = e.db().conn();
+            c.cp_devices()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|d| c.cp_seen(*d).ok().flatten().is_some_and(|s| !s.retired))
+                .collect()
+        });
         for j in 0..self.devs.len() {
             if self.devs[j].restored || !known.contains(&self.devs[j].id) {
                 continue;
@@ -2162,8 +2158,8 @@ impl World {
             }
         }
         let mut checked = 0u64;
-        for i in 0..self.devs.len() {
-            let Some(e) = self.devs[i].engine.as_ref() else { continue };
+        for (i, dev) in self.devs.iter().enumerate() {
+            let Some(e) = dev.engine.as_ref() else { continue };
             let c = e.db().conn();
             if c.halted().map_err(|x| x.to_string())?.is_some() {
                 continue;

@@ -261,8 +261,7 @@ impl Geocoder {
         } else {
             String::new()
         };
-        let region =
-            self.admins.get(usize::from(c.admin)).map(|(_, n)| n.clone()).unwrap_or_default();
+        let region = self.admins.get(usize::from(c.admin)).map_or_default(|(_, n)| n.clone());
         Some(Resolved {
             city,
             region,

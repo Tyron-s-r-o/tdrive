@@ -27,9 +27,7 @@ pub fn new_id() -> [u8; 16] {
 /// Lower-case hyphenated UUID string of a 16-byte id.
 #[must_use]
 pub fn uuid_string(id: &[u8]) -> String {
-    <[u8; 16]>::try_from(id)
-        .map(|b| uuid::Uuid::from_bytes(b).hyphenated().to_string())
-        .unwrap_or_default()
+    <[u8; 16]>::try_from(id).map_or_default(|b| uuid::Uuid::from_bytes(b).hyphenated().to_string())
 }
 
 /// Parses a hyphenated UUID string (any case) into its 16 bytes.

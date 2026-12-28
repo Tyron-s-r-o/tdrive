@@ -859,9 +859,8 @@ async fn adversarial_a_lying_server_grants_nothing_and_rewinds_nothing() {
 fn objects_of(w: &World, id: &str, inbox: bool) -> Vec<PathBuf> {
     let spaces = Path::new(&home(&w.sshd)).join("drive").join("spaces");
     let dir = if inbox { spaces.join("inbox").join(id) } else { spaces.join(id) };
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|rd| rd.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default();
+    let mut v: Vec<PathBuf> =
+        std::fs::read_dir(dir).map_or_default(|rd| rd.flatten().map(|e| e.path()).collect());
     v.retain(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("c-")));
     v.sort();
     v

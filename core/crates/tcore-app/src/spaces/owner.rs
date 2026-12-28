@@ -428,7 +428,7 @@ impl Profile {
         let expires_at = invite_expiry(now, days);
         let kind = self
             .space_state(&store, &space, &me)
-            .map_or_else(|_| tcore_space::body::SpaceKind::Album, |(s, _)| s.kind());
+            .map_or(tcore_space::body::SpaceKind::Album, |(s, _)| s.kind());
         let perm = (kind == tcore_space::body::SpaceKind::Folder)
             .then(|| perm.unwrap_or(tcore_space::body::Perm::Edit));
         let sealed = self.seal_invite(&space, &invite, &secret, perm)?;
@@ -927,18 +927,14 @@ impl Profile {
         cancel: &CancelToken,
     ) -> AppResult<()> {
         let (state, _) = self.space_state(store, space, me)?;
-        let names: Vec<String> = state
-            .items()
-            .get(item)
-            .map(|it| {
-                it.manifest
-                    .files
-                    .iter()
-                    .chain(&it.history)
-                    .flat_map(|f| f.segments.iter().map(|s| s.name.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let names: Vec<String> = state.items().get(item).map_or_default(|it| {
+            it.manifest
+                .files
+                .iter()
+                .chain(&it.history)
+                .flat_map(|f| f.segments.iter().map(|s| s.name.clone()))
+                .collect()
+        });
         let body = ItemRefBody { item: *item };
         self.space_append(store, space, me, cancel, |s| {
             s.encrypted(Kind::PurgeItem, &me.sk, me.device, &body, &mut OsRandom)

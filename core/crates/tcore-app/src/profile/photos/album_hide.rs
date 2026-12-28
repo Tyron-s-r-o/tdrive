@@ -126,7 +126,7 @@ impl Profile {
     /// Database failures.
     pub fn photo_library_hidden_assets(&self) -> AppResult<Vec<NodeId>> {
         let r = self.inner.running()?;
-        r.read(|c| -> AppResult<Vec<NodeId>> {
+        r.read_index(|c| -> AppResult<Vec<NodeId>> {
             pdb::refresh_index(c)?;
             Ok(pdb::library_hidden_ids(c)?)
         })

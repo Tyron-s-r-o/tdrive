@@ -160,8 +160,7 @@ fn stale_file(profile: &Path) -> PathBuf {
 
 fn stale(profile: &Path) -> Vec<ServerKey> {
     std::fs::read_to_string(stale_file(profile))
-        .map(|t| t.lines().filter_map(ServerKey::decode).collect())
-        .unwrap_or_default()
+        .map_or_default(|t| t.lines().filter_map(ServerKey::decode).collect())
 }
 
 /// Applies `change` to the remembered keys and writes them (no file when none is left).

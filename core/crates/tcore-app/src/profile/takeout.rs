@@ -548,7 +548,7 @@ fn update(live: &Live, f: impl FnOnce(&mut TakeoutProgress)) {
 }
 
 fn snapshot(live: &Live) -> TakeoutProgress {
-    live.progress.lock().map(|g| g.clone()).unwrap_or_default()
+    live.progress.lock().map_or_default(|g| g.clone())
 }
 
 fn load_job(dir: &Path) -> AppResult<TakeoutProgress> {
@@ -806,9 +806,9 @@ impl Profile {
         let journal = dir.join(JOURNAL);
         let l = Arc::clone(live);
         let out = tokio::task::spawn_blocking(move || -> AppResult<Option<Plan>> {
-            let hashes: Vec<HashRecord> = std::fs::read_to_string(&journal)
-                .map(|t| t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect())
-                .unwrap_or_default();
+            let hashes: Vec<HashRecord> = std::fs::read_to_string(&journal).map_or_default(|t| {
+                t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+            });
             let previous = State { hashes, ..State::default() };
             let archives = open_sources(&sources)?;
             let file = std::fs::OpenOptions::new().create(true).append(true).open(&journal).ok();
@@ -851,16 +851,15 @@ impl Profile {
         options: TakeoutRunOptions,
     ) -> AppResult<bool> {
         let done_path = dir.join(DONE);
-        let done: HashMap<String, Outcome> = std::fs::read_to_string(&done_path)
-            .map(|t| {
+        let done: HashMap<String, Outcome> =
+            std::fs::read_to_string(&done_path).map_or_default(|t| {
                 t.lines()
                     .filter_map(|l| {
                         let (id, c) = l.split_once(' ')?;
                         Some((id.to_owned(), Outcome::from_code(c.trim())?))
                     })
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         let item_bytes = |i: &Item| i.components.iter().map(|c| c.size).sum::<u64>();
         update(live, |p| {
             p.phase = TakeoutPhase::Importing;

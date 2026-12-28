@@ -81,7 +81,10 @@ pub fn parse(args: &mut impl Iterator<Item = String>) -> Result<Command, String>
                 );
             }
             "--share" => share = Some(rest.pop().ok_or("--share needs a share id")?),
-            other if other.starts_with('-') => return Err(format!("unexpected option {other}")),
+            // A share id in link form may itself start with a dash.
+            other if other.starts_with('-') && super::parse_share_id(other).is_none() => {
+                return Err(format!("unexpected option {other}"));
+            }
             other => positional.push(other.to_owned()),
         }
     }
@@ -313,6 +316,12 @@ mod tests {
             parse(&mut args("disable PlwpqHamaT3csS6VKi80Vw --reason copyright")).unwrap(),
             Command::Disable { id: "PlwpqHamaT3csS6VKi80Vw".into(), reason: "copyright".into() }
         );
+        assert_eq!(
+            parse(&mut args("disable -XhYfxq9RWROsVk8gIJ7Bg --reason abuse")).unwrap(),
+            Command::Disable { id: "-XhYfxq9RWROsVk8gIJ7Bg".into(), reason: "abuse".into() },
+            "one share id in 64 starts with a dash"
+        );
+        assert!(parse(&mut args("disable --force --reason abuse")).is_err(), "unknown option");
         assert!(parse(&mut args("disable x")).is_err(), "reason required");
         assert!(parse(&mut args("disable x --reason nope")).is_err(), "unknown code");
         assert_eq!(parse(&mut args("enable x")).unwrap(), Command::Enable { id: "x".into() });

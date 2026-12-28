@@ -119,18 +119,16 @@ fn temp_dir(tag: &str) -> PathBuf {
 /// Checkpoint files of `device` on the box.
 fn heads_of(box_dir: &Path, device: DeviceId) -> Vec<PathBuf> {
     let prefix = tcore_meta::sealed::id_hex(device.as_bytes());
-    std::fs::read_dir(box_dir.join("meta/heads"))
-        .map(|rd| {
-            rd.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                        n.starts_with(&prefix) && std::path::Path::new(n).extension().is_none()
-                    })
+    std::fs::read_dir(box_dir.join("meta/heads")).map_or_default(|rd| {
+        rd.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                    n.starts_with(&prefix) && std::path::Path::new(n).extension().is_none()
                 })
-                .collect()
-        })
-        .unwrap_or_default()
+            })
+            .collect()
+    })
 }
 
 async fn last_gc(d: &Device) -> u64 {

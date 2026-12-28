@@ -499,7 +499,7 @@ impl ShareReader {
 /// `<to>.tdshare-<object id>.part`, next to the destination (one per object, so a stale part of
 /// another object is never resumed).
 fn part_path(to: &Path, oid: &ObjectRef) -> PathBuf {
-    let mut name = to.file_name().map(std::ffi::OsStr::to_os_string).unwrap_or_default();
+    let mut name = to.file_name().map_or_default(std::ffi::OsStr::to_os_string);
     name.push(format!(".tdshare-{}.part", oid.to_hex()));
     to.with_file_name(name)
 }

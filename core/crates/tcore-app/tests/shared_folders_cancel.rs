@@ -54,8 +54,7 @@ fn objects(sshd: &LocalSshd, id: &str, inbox: bool) -> usize {
 
 fn journals(p: &Profile) -> Vec<PathBuf> {
     std::fs::read_dir(p.directory().join("spaces").join("uploads"))
-        .map(|rd| rd.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default()
+        .map_or_default(|rd| rd.flatten().map(|e| e.path()).collect())
 }
 
 fn stamp(src: &Path) -> (u64, i64) {

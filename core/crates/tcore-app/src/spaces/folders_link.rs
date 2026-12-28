@@ -692,8 +692,8 @@ impl Profile {
                 item: item_hex.clone(),
                 name: n.name.clone(),
                 parent: parent_hex.clone(),
-                version: prev.as_ref().map(|d| d.version.clone()).unwrap_or_default(),
-                space_version: prev.as_ref().map(|d| d.space_version.clone()).unwrap_or_default(),
+                version: prev.as_ref().map_or_default(|d| d.version.clone()),
+                space_version: prev.as_ref().map_or_default(|d| d.space_version.clone()),
             };
             // New items, renames and moves.
             match &prev {

@@ -272,7 +272,7 @@ impl Profile {
 
     /// Every library item (not trashed, not hidden), newest first.
     pub(super) fn library_rows(r: &Running, trashed: bool) -> AppResult<Vec<IndexRow>> {
-        r.read(|c| -> AppResult<Vec<IndexRow>> {
+        r.read_index(|c| -> AppResult<Vec<IndexRow>> {
             pdb::refresh_index(c)?;
             let filter = TimelineFilter { trashed, ..TimelineFilter::default() };
             let mut out = Vec::new();
@@ -894,7 +894,7 @@ impl Profile {
     pub fn understanding_records(&self, photo: NodeId) -> AppResult<Vec<PhotoRecord>> {
         let _ = self.inner.running()?;
         let s = self.ix().inner.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(s.index.entry(&photo.0).map(|e| e.records.clone()).unwrap_or_default())
+        Ok(s.index.entry(&photo.0).map_or_default(|e| e.records.clone()))
     }
 
     /// Progress for a settings row.

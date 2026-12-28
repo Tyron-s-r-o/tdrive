@@ -289,9 +289,9 @@ pub fn reverse_geocode(latitude: f64, longitude: f64, language: String) -> Optio
     let g = tcore_app::understand::geo::Geocoder::shared();
     let r = g.lookup(latitude, longitude)?;
     let c = g.country(&r.country);
-    let country = c
-        .map(|c| if language.starts_with("sk") { c.name_sk.clone() } else { c.name_en.clone() })
-        .unwrap_or_default();
+    let country = c.map_or_default(|c| {
+        if language.starts_with("sk") { c.name_sk.clone() } else { c.name_en.clone() }
+    });
     Some(PlaceName { city: r.city, region: r.region, country_code: r.country, country })
 }
 

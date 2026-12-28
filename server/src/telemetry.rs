@@ -51,8 +51,7 @@ pub fn request_span<B>(request: &Request<B>, log_client_ip: bool) -> Span {
         let ip = request
             .extensions()
             .get::<ConnectInfo<SocketAddr>>()
-            .map(|c| c.0.ip().to_string())
-            .unwrap_or_default();
+            .map_or_default(|c| c.0.ip().to_string());
         tracing::info_span!("http", method = %request.method(), route = %route, client_ip = %ip)
     } else {
         tracing::info_span!("http", method = %request.method(), route = %route)

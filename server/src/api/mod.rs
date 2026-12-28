@@ -858,7 +858,7 @@ pub async fn delete_devices(
     account: &[u8; 16],
     keep: Option<&[u8; 16]>,
 ) -> Result<Vec<[u8; 16]>, sqlx::Error> {
-    let keep = keep.map(|k| k.to_vec()).unwrap_or_default();
+    let keep = keep.map_or_default(|k| k.to_vec());
     let ids: Vec<Vec<u8>> =
         sqlx::query_scalar("SELECT id FROM devices WHERE account_id = ? AND id <> ?")
             .bind(&account[..])

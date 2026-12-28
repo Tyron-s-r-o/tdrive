@@ -242,7 +242,7 @@ fn entry_of(me: &[u8; 16], id: &[u8; 16], it: &Item, name: String) -> SharedFold
         is_dir: it.manifest.kind == DIR,
         size: file.map_or(0, |f| f.size),
         modified_ms: it.manifest.modified_ms,
-        version: file.map(|f| hex(&f.file_id)).unwrap_or_default(),
+        version: file.map_or_default(|f| hex(&f.file_id)),
         added_by: hex(&it.added_by),
         edited_by: it.edited_by.map(|e| hex(&e)),
         mine: it.added_by == *me,
@@ -431,7 +431,7 @@ impl Profile {
                     id: hex(p),
                     title: String::new(),
                     is_owner: false,
-                    owner: local.owner().map(|o| hex(&o)).unwrap_or_default(),
+                    owner: local.owner().map_or_default(|o| hex(&o)),
                     owner_email: String::new(),
                     my_permission: SharedFolderPermission::Read,
                     status: SharedAlbumStatus::Pending,
@@ -958,7 +958,7 @@ impl Profile {
         }
         let base = match base_version {
             Some(b) => b.to_owned(),
-            None => original(it).map(|f| hex(&f.file_id)).unwrap_or_default(),
+            None => original(it).map_or_default(|f| hex(&f.file_id)),
         };
         let up = self
             .folder_upload_content(&space, &state, src, how, progress, None, cancel)
@@ -1027,7 +1027,7 @@ impl Profile {
 
     /// This account's name in conflict copies: the local part of its e-mail address.
     async fn writer_name(&self, cancel: &CancelToken) -> String {
-        let email = self.inner.api.account(cancel).await.map(|a| a.email).unwrap_or_default();
+        let email = self.inner.api.account(cancel).await.map_or_default(|a| a.email);
         let local: String = email
             .split('@')
             .next()
@@ -1085,7 +1085,7 @@ impl Profile {
         let to = parent_arg(parent)?;
         let body = EditBody {
             item: unhex16(item)?,
-            parent: Some(to.map(|p| hex(&p)).unwrap_or_default()),
+            parent: Some(to.map_or_default(|p| hex(&p))),
             ..EditBody::default()
         };
         self.folder_edit(id, body).await
@@ -1233,7 +1233,7 @@ impl Profile {
             .ok_or(AppError::NotFound)?;
         let old = it.history[pos].clone();
         let modified = it.history_by.get(pos).and_then(|(_, m)| *m);
-        let current = original(it).map(|f| hex(&f.file_id)).unwrap_or_default();
+        let current = original(it).map_or_default(|f| hex(&f.file_id));
         // The owner may name any object of the folder, a member only inbox objects: a member
         // restoring a version the owner wrote writes the content again.
         let reusable = state.is_owner() || old.segments.iter().all(|s| names::is_inbox(&s.name));
