@@ -65,6 +65,9 @@ pub struct ProfileConfig {
     pub engine: EngineConfig,
     /// How often the engine re-plans without input.
     pub tick: Duration,
+    /// How often a full storage is looked at again (and, five times as long, how often a managed
+    /// account with uploads waiting asks whether it is full).
+    pub storage_check: Duration,
     /// Thumbnail cache size on disk (ciphertext).
     pub thumbnail_cache_bytes: u64,
     /// Decrypted blocks a file reader keeps (each up to one block, 1 MiB).
@@ -103,6 +106,7 @@ impl ProfileConfig {
             install_secret: None,
             engine: EngineConfig::default(),
             tick: Duration::from_secs(1),
+            storage_check: Duration::from_mins(1),
             thumbnail_cache_bytes: 64 << 20,
             reader_cache_blocks: 8,
             connections: (1, 2),
@@ -154,6 +158,7 @@ impl ProfileConfig {
             ..EngineConfig::default()
         };
         self.tick = Duration::from_millis(25);
+        self.storage_check = Duration::from_millis(300);
         self
     }
 }

@@ -178,3 +178,18 @@ pub struct StorageSpace {
     /// Used bytes (`total - free`).
     pub used: u64,
 }
+
+/// What still fits on the storage ([`Profile::storage_room`](crate::Profile::storage_room)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StorageRoom {
+    /// Capacity (managed storage: the quota).
+    pub total: u64,
+    /// Stored now.
+    pub used: u64,
+    /// On this device only, waiting for its upload.
+    pub waiting: u64,
+    /// Left once everything that waits is stored (0 when it does not fit).
+    pub free: u64,
+    /// The storage is full: uploads wait and new content is refused.
+    pub full: bool,
+}

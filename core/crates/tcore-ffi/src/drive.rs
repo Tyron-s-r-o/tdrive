@@ -1120,6 +1120,21 @@ pub struct TreeUsageRecord {
     pub library_pending_count: u64,
 }
 
+/// What still fits on the storage ([`DriveProfile::storage_room`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct StorageRoomRecord {
+    /// Capacity (managed storage: the quota).
+    pub total: u64,
+    /// Stored now.
+    pub used: u64,
+    /// On this device only, waiting for its upload.
+    pub waiting: u64,
+    /// Left once everything that waits is stored.
+    pub free: u64,
+    /// The storage is full: uploads wait and new content is refused.
+    pub full: bool,
+}
+
 /// What an item holds, for "Get Info" ([`DriveProfile::folder_usage`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct FolderUsageRecord {
@@ -2246,6 +2261,30 @@ impl DriveProfile {
             cancellable(&token, async {
                 let s = p.storage_space().await?;
                 Ok(SpaceRecord { total: s.total, free: s.free, used: s.used })
+            })
+            .await
+        })
+        .await
+    }
+
+    /// What still fits: capacity, stored, waiting on this device, and what is left after that.
+    /// Compare an import with `free` before it starts.
+    ///
+    /// # Errors
+    ///
+    /// See [`DriveError`].
+    pub async fn storage_room(&self, token: Arc<CancelToken>) -> R<StorageRoomRecord> {
+        let p = self.inner.clone();
+        runtime::spawn(async move {
+            cancellable(&token, async {
+                let s = p.storage_room().await?;
+                Ok(StorageRoomRecord {
+                    total: s.total,
+                    used: s.used,
+                    waiting: s.waiting,
+                    free: s.free,
+                    full: s.full,
+                })
             })
             .await
         })

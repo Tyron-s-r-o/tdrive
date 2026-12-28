@@ -76,7 +76,9 @@ pub use profile::{
 pub use reader::FileReader;
 pub use secrets::{MemorySecretStore, SecretError, SecretStore};
 pub use source::SourceRule;
-pub use status::{AccountState, Problem, Status, StorageSpace, SyncState, VerificationFailure};
+pub use status::{
+    AccountState, Problem, Status, StorageRoom, StorageSpace, SyncState, VerificationFailure,
+};
 #[cfg(feature = "test-util")]
 pub use storage::testing;
 pub use storage::{

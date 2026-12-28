@@ -1724,6 +1724,7 @@ impl Profile {
         draft: AssetDraft,
     ) -> AppResult<(NodeId, NodeId)> {
         self.ensure_writable()?;
+        self.ensure_room()?;
         self.import_photo_resource_named(source, draft, None).await
     }
 
@@ -2638,6 +2639,35 @@ impl Profile {
     pub fn photo_album_members(&self, album: NodeId) -> AppResult<Vec<NodeId>> {
         let r = self.inner.running()?;
         Ok(Self::members(&r, album)?.into_iter().map(|(_, a)| a).collect())
+    }
+
+    /// How many photos of `album` have not arrived: another device added them, and their
+    /// content is not on the storage yet (its uploads wait, or its storage is full). Such a
+    /// photo is in the album at once, but without a file. Photos in the trash or deleted since
+    /// do not count. The device that has the content shows it and counts none.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::NotSignedIn`]; database failures.
+    pub fn photo_album_waiting(&self, album: NodeId) -> AppResult<u64> {
+        let r = self.inner.running()?;
+        let meta = Self::meta_view(&r, album)?;
+        r.read(|c| {
+            let tree = SqlTree::new(c, None);
+            let mut waiting = 0;
+            for photo in meta.keys().filter_map(|k| photo::member_of_key(k)) {
+                let waits = match c.local_node(photo)? {
+                    None => tree.tomb(photo)?.is_none(),
+                    Some(e) if !e.present || e.trashed => false,
+                    Some(_) => c
+                        .local_children(photo)?
+                        .iter()
+                        .all(|f| f.kind == tcore_meta::NodeKind::Folder),
+                };
+                waiting += u64::from(waits);
+            }
+            Ok(waiting)
+        })
     }
 
     fn members(r: &Running, album: NodeId) -> AppResult<Vec<(String, NodeId)>> {

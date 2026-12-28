@@ -13,19 +13,26 @@
 //!   status carries [`Problem::StorageFull`].
 //! - [`Profile::storage_space`] reports the quota for a managed account, and write failures on a
 //!   full managed account are reported as a full storage.
+//! - A full storage (over the quota, or the box itself has no room) stops the uploads instead of
+//!   retrying them for ever, refuses new content ([`AppError::StorageFull`]) and is looked at
+//!   again every [`ProfileConfig::storage_check`](crate::ProfileConfig::storage_check); with
+//!   room again everything that waited goes on by itself.
 
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::Profile;
 use crate::error::{AppError, AppResult, ManagedRefusal};
-use crate::status::{Problem, StorageSpace};
+use crate::status::{Problem, StorageRoom, StorageSpace};
 use crate::storage::{self, ConnectionReport, StepOutcome, StorageLocation};
 use crate::transfers::TransferState;
 use tcore_crypto::AccountId;
 
 /// How long an answer about managed storage is reused (the apps' own cache is as long).
 const STATUS_TTL: Duration = Duration::from_secs(60);
+
+/// Free space from which an own box that was full takes uploads again.
+const OWN_STORAGE_ROOM: u64 = 64 << 20;
 
 /// The status of an account's managed storage (`GET /v1/managed-storage`).
 pub use tcore_api::ManagedStatus as ManagedStorageStatus;
@@ -174,12 +181,130 @@ impl Profile {
         };
         *self.inner.managed.lock().unwrap_or_else(PoisonError::into_inner) =
             Some(ManagedCache { account, at: Instant::now(), status: status.clone() });
-        if status.as_ref().is_some_and(|s| s.over_quota || s.readonly) {
-            self.inner.add_problem(Problem::StorageFull);
-        } else {
-            self.inner.clear_problem(&Problem::StorageFull);
+        // Without managed storage the box itself says whether it is full (`look_for_full_storage`).
+        if let Some(s) = &status {
+            self.set_storage_full(s.over_quota || s.readonly).await;
         }
         Ok(status)
+    }
+
+    /// Records whether the storage is full: the uploads stop and the status carries
+    /// [`Problem::StorageFull`], or everything that waited goes on.
+    async fn set_storage_full(&self, full: bool) {
+        let running = self.inner.running().ok();
+        let changed = self.inner.upload_hold.set_full(full, running.as_ref().map(|r| &r.manager));
+        if full {
+            self.inner.add_problem(Problem::StorageFull);
+            return;
+        }
+        self.inner.clear_problem(&Problem::StorageFull);
+        if changed && let Some(r) = running {
+            r.driver
+                .with_engine(|e| {
+                    e.release_held_uploads();
+                    e.retry_uploads_now();
+                })
+                .await;
+            r.driver.nudge();
+        }
+    }
+
+    /// New content is refused while the storage is full: it could only wait on this device.
+    pub(crate) fn ensure_room(&self) -> AppResult<()> {
+        if self.inner.upload_hold.is_full() { Err(AppError::StorageFull) } else { Ok(()) }
+    }
+
+    /// Asks whether the storage is full: the server for managed storage, else the box itself
+    /// (`refused_full`: an upload just failed because it is). Offline nothing changes.
+    async fn look_for_full_storage(&self, refused_full: bool) {
+        if !matches!(self.managed_storage_status(true).await, Ok(None)) {
+            return;
+        }
+        if !refused_full && !self.inner.upload_hold.is_full() {
+            return;
+        }
+        let Ok(r) = self.inner.running() else { return };
+        let full = match r.store.space(tcore_store::Lane::Bulk).await {
+            Ok(s) => s.free < OWN_STORAGE_ROOM,
+            // It cannot say: believe the failure once, then try the uploads again.
+            Err(tcore_store::StoreError::Unsupported(_)) => refused_full,
+            Err(_) => return,
+        };
+        self.set_storage_full(full).await;
+    }
+
+    /// Watches for a full storage while the profile runs: when an upload is refused, regularly
+    /// while it is full, and now and then while a managed account has uploads waiting.
+    pub(super) async fn watch_full_storage(
+        inner: std::sync::Weak<super::Inner>,
+        cancel: tcore_store::CancelToken,
+    ) {
+        let Some((hold, every)) =
+            inner.upgrade().map(|i| (Arc::clone(&i.upload_hold), i.config.storage_check))
+        else {
+            return;
+        };
+        let mut tick = tokio::time::interval(every);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut idle = 4u32;
+        loop {
+            let refused = tokio::select! {
+                () = cancel.cancelled() => return,
+                () = hold.refused.notified() => true,
+                _ = tick.tick() => false,
+            };
+            let Some(inner) = inner.upgrade() else { return };
+            let p = Profile { inner };
+            if !refused && !hold.is_full() {
+                idle += 1;
+                if idle < 5 || p.status().pending_uploads == 0 {
+                    continue;
+                }
+            }
+            idle = 0;
+            let full = hold.refused_full.swap(false, std::sync::atomic::Ordering::SeqCst);
+            p.look_for_full_storage(full).await;
+            drop(p);
+            if refused {
+                // Many uploads fail together: one look answers for all of them.
+                tokio::select! {
+                    () = cancel.cancelled() => return,
+                    () = tokio::time::sleep(every / 4) => {}
+                }
+            }
+        }
+    }
+
+    /// What fits: the capacity, what is stored, what still waits on this device for its upload
+    /// and what is left after that. Managed storage: of the quota, counting what this account
+    /// stored since the server last measured; an own box: of the whole box. Apps compare an
+    /// import with `free` before they start it.
+    ///
+    /// # Errors
+    ///
+    /// Storage and database errors.
+    pub async fn storage_room(&self) -> AppResult<StorageRoom> {
+        let space = self.storage_space().await?;
+        let usage = self.usage()?;
+        let waiting = usage.file_pending_bytes.saturating_add(usage.library_pending_bytes);
+        let managed = self
+            .inner
+            .api
+            .session()?
+            .and_then(|s| self.cached_managed(s.account_id, false))
+            .is_some_and(|c| c.status.is_some());
+        let used = if managed {
+            space.used.max(usage.total_bytes().saturating_sub(waiting))
+        } else {
+            space.used
+        };
+        Ok(StorageRoom {
+            total: space.total,
+            used,
+            waiting,
+            free: space.total.saturating_sub(used).saturating_sub(waiting),
+            full: self.inner.upload_hold.is_full(),
+        })
     }
 
     /// The cached answer for `account` (`fresh`: only if younger than [`STATUS_TTL`]).

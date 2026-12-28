@@ -23,9 +23,7 @@ use std::time::Duration;
 use common::{
     TestServer, content, device, email, eventually, location, scratch, sign_up, sshd, sshd_in_root,
 };
-use tcore_app::{
-    AccountState, AppError, ManagedRefusal, NodeId, Problem, SharedAlbumStorage, TransferState,
-};
+use tcore_app::{AccountState, AppError, ManagedRefusal, NodeId, Problem, SharedAlbumStorage};
 use tcore_store::sftp::{KeyInstallAuth, SftpKey, install_public_key};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -330,43 +328,57 @@ async fn an_invite_connects_managed_storage_with_its_quota() {
     assert_eq!((space.total, space.used, space.free), (quota, 200_000, quota - 200_000));
     assert!(!a.profile.status().problems.contains(&Problem::StorageFull));
 
-    // --- over the quota and read-only: "storage is full", and failed writes say so
+    // --- the storage fills up while a file uploads: the box refuses the writes (the folders are
+    // read-only) and the server says so. The core finds out by itself, stops trying and tells.
     let used = quota + quota / 10;
+    set_mode_below(&root, 0o555);
     fake.lock().unwrap().status = Some(status_json(quota, Some(used), true, true));
-    let s = a.profile.managed_storage_status(true).await.unwrap().unwrap();
-    assert!(s.over_quota && s.readonly);
-    assert!(a.profile.status().problems.contains(&Problem::StorageFull));
-    let space = a.profile.storage_space().await.unwrap();
-    assert_eq!((space.total, space.used, space.free), (quota, used, 0));
-    // A read-only sub-account refuses writes (here: the folders are made read-only). An
-    // upload queued before fails, and says the storage is full.
-    a.profile.set_uploads_paused(None, true).await.unwrap();
     a.profile
         .import_bytes(NodeId::ROOT, "too-much.bin", content(200_000, 9, b"FULL"), 0)
         .await
         .unwrap();
-    let queued = eventually(Duration::from_secs(20), || {
-        a.profile.transfers().ok().filter(|t| !t.is_empty())
-    })
-    .await;
-    assert!(queued.is_some(), "the upload was not queued");
-    set_mode_below(&root, 0o555);
-    a.profile.set_uploads_paused(None, false).await.unwrap();
     let full = eventually(Duration::from_secs(30), || {
-        a.profile.transfers().ok()?.into_iter().find_map(|t| match t.state {
-            TransferState::Failed { code, .. } => Some(code),
-            _ => None,
-        })
+        a.profile.status().problems.contains(&Problem::StorageFull).then_some(())
     })
     .await;
-    set_mode_below(&root, 0o755);
-    assert_eq!(full.as_deref(), Some("quota_exceeded"));
-    assert!(a.profile.status().problems.contains(&Problem::StorageFull));
+    assert!(full.is_some(), "nobody noticed: {:?}", a.profile.status());
+    let space = a.profile.storage_space().await.unwrap();
+    assert_eq!((space.total, space.used, space.free), (quota, used, 0));
+    let left = a.profile.storage_room().await.unwrap();
+    assert_eq!(
+        (left.total, left.used, left.waiting, left.free, left.full),
+        (quota, used, 200_000, 0, true)
+    );
+    // The uploads wait instead of failing again and again...
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let failures = |p: &tcore_app::Profile| {
+        p.diagnostic_log(500).unwrap().iter().filter(|e| e.kind == "upload_failed").count()
+    };
+    let before = failures(&a.profile);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(failures(&a.profile), before, "still trying");
+    assert_eq!(a.profile.usage().unwrap().file_pending_bytes, 200_000);
+    assert_eq!(a.profile.upload_pause(), tcore_app::UploadPause::default(), "not a user's pause");
+    // ... also after the person paused and resumed, and new content is refused.
+    a.profile.set_uploads_paused(None, true).await.unwrap();
+    a.profile.set_uploads_paused(None, false).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(failures(&a.profile), before, "a resume does not start them");
+    let refused =
+        a.profile.import_bytes(NodeId::ROOT, "more.bin", content(200_000, 3, b"MORE"), 0).await;
+    assert_eq!(refused.unwrap_err(), AppError::StorageFull);
 
-    // --- back under the quota: the problem goes away
-    fake.lock().unwrap().status = Some(status_json(quota, Some(GIB), false, false));
-    a.profile.managed_storage_status(true).await.unwrap();
+    // --- room again (the quota was raised): everything goes on by itself
+    set_mode_below(&root, 0o755);
+    fake.lock().unwrap().status = Some(status_json(quota * 2, Some(used), false, false));
+    let done = eventually(Duration::from_secs(60), || {
+        a.profile.usage().ok().filter(|u| u.file_pending_bytes == 0)
+    })
+    .await;
+    assert!(done.is_some(), "{:?} {:?}", a.profile.status(), a.profile.transfers());
     assert!(!a.profile.status().problems.contains(&Problem::StorageFull));
+    let left = a.profile.storage_room().await.unwrap();
+    assert_eq!((left.waiting, left.free, left.full), (0, quota * 2 - used, false));
 
     // --- the server's other refusals of a claim
     for (answer, refusal) in [

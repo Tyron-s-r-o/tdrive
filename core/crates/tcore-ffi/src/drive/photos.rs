@@ -1189,6 +1189,16 @@ impl DriveProfile {
         Ok(self.inner.photo_album_members(node(&album)?)?.into_iter().map(hex).collect())
     }
 
+    /// Photos of an album that have not arrived: added on another device, their content
+    /// not on the storage yet. Ask it when an album looks empty or incomplete.
+    ///
+    /// # Errors
+    ///
+    /// See [`DriveError`].
+    pub fn photo_album_waiting(&self, album: String) -> R<u64> {
+        Ok(self.inner.photo_album_waiting(node(&album)?)?)
+    }
+
     /// Adds (or moves) assets into an album after `after` (`None`: at the end).
     ///
     /// # Errors

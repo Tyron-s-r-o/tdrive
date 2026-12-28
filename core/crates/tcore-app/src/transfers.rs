@@ -275,6 +275,13 @@ pub struct UploadPause {
 pub(crate) struct UploadHold {
     drive: std::sync::atomic::AtomicBool,
     photos: std::sync::atomic::AtomicBool,
+    /// The storage is full: nothing uploads until it has room again (`Profile::set_storage_full`).
+    /// Not a pause of the person's: not saved, not in [`Self::state`].
+    full: std::sync::atomic::AtomicBool,
+    /// Told when an upload failed in a way a full storage explains.
+    pub(crate) refused: tokio::sync::Notify,
+    /// The last such failure said the storage itself is full (not only "refused").
+    pub(crate) refused_full: std::sync::atomic::AtomicBool,
     /// Manager jobs held back because their origin is paused (released on resume).
     held: Mutex<BTreeMap<JobId, UploadOrigin>>,
     /// Bumped on every change: an upload waiting for its job stops when its origin pauses.
@@ -301,6 +308,9 @@ impl UploadHold {
         Self {
             drive: std::sync::atomic::AtomicBool::new(has("drive")),
             photos: std::sync::atomic::AtomicBool::new(has("photos")),
+            full: std::sync::atomic::AtomicBool::new(false),
+            refused: tokio::sync::Notify::new(),
+            refused_full: std::sync::atomic::AtomicBool::new(false),
             held: Mutex::new(BTreeMap::new()),
             changes: watch::Sender::new(0),
             file,
@@ -316,6 +326,50 @@ impl UploadHold {
 
     pub fn paused(&self, origin: UploadOrigin) -> bool {
         self.flag(origin).load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Whether `origin` may not upload now: paused, or the storage is full.
+    fn held_back(&self, origin: UploadOrigin) -> bool {
+        self.is_full() || self.paused(origin)
+    }
+
+    /// Whether uploads wait for a full storage.
+    pub fn is_full(&self) -> bool {
+        self.full.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Starts or ends the wait for a full storage; `false` when nothing changed. On its end the
+    /// jobs of the origins that are not paused are released (the engine is told by the caller).
+    pub fn set_full(&self, full: bool, manager: Option<&TransferManager>) -> bool {
+        if self.full.swap(full, std::sync::atomic::Ordering::SeqCst) == full {
+            return false;
+        }
+        if !full {
+            self.release_held(&[UploadOrigin::Drive, UploadOrigin::Photos], manager);
+        }
+        self.changes.send_modify(|g| *g = g.wrapping_add(1));
+        true
+    }
+
+    /// Releases the held jobs of those `origins` that may upload now.
+    fn release_held(&self, origins: &[UploadOrigin], manager: Option<&TransferManager>) {
+        let released: Vec<JobId> = {
+            let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+            let ids: Vec<JobId> = held
+                .iter()
+                .filter(|(_, o)| origins.contains(o) && !self.held_back(**o))
+                .map(|(id, _)| *id)
+                .collect();
+            for id in &ids {
+                held.remove(id);
+            }
+            ids
+        };
+        if let Some(manager) = manager {
+            for id in released {
+                manager.release(id);
+            }
+        }
     }
 
     pub fn state(&self) -> UploadPause {
@@ -362,24 +416,23 @@ impl UploadHold {
         }
         let mut resumed = false;
         if !paused {
-            let released: Vec<JobId> = {
-                let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-                let ids: Vec<JobId> =
-                    held.iter().filter(|(_, o)| origins.contains(o)).map(|(id, _)| *id).collect();
-                for id in &ids {
-                    held.remove(id);
-                }
-                ids
-            };
-            if let Some(manager) = manager {
-                for id in released {
-                    manager.release(id);
-                }
-            }
+            self.release_held(origins, manager);
             resumed = true;
         }
         self.changes.send_modify(|g| *g = g.wrapping_add(1));
         Ok(resumed)
+    }
+
+    /// An upload failed with `code`: when a full storage explains it, whoever watches for that
+    /// is told to look (a read-only sub-account refuses writes with "permission denied" or a
+    /// generic failure).
+    fn note_failure(&self, code: &str) {
+        if matches!(code, "quota_exceeded" | "permission_denied" | "backend") {
+            if code == "quota_exceeded" {
+                self.refused_full.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            self.refused.notify_one();
+        }
     }
 
     /// Holds a job of `origin` back (its origin is paused).
@@ -392,7 +445,7 @@ impl UploadHold {
     /// starts them.
     pub fn hold_restored(&self, manager: &TransferManager, db: &Db) {
         let state = self.state();
-        if !state.drive && !state.photos {
+        if !state.drive && !state.photos && !self.is_full() {
             return;
         }
         for job in manager.jobs() {
@@ -401,7 +454,7 @@ impl UploadHold {
             }
             let Some(blob) = upload_blob(&job) else { continue };
             let origin = upload_origin(db, blob);
-            if self.paused(origin) {
+            if self.held_back(origin) {
                 self.hold(job.id, origin, manager);
             }
         }
@@ -507,7 +560,7 @@ impl BlobUploader for ManagedUploader {
             upload_origin(&self.reader.lock().unwrap_or_else(PoisonError::into_inner), blob);
         let mut changes = self.hold.changes.subscribe();
         let record = loop {
-            if self.hold.paused(origin) {
+            if self.hold.held_back(origin) {
                 self.hold.hold(id, origin, &self.manager);
                 return Err(held_error());
             }
@@ -529,6 +582,7 @@ impl BlobUploader for ManagedUploader {
             }
             JobState::Failed(reason) => {
                 self.log_failure(blob, &reason.code, &reason.message);
+                self.hold.note_failure(&reason.code);
                 Err(StoreError::Backend(format!(
                     "upload failed ({}): {}",
                     reason.code, reason.message

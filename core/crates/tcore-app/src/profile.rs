@@ -2013,6 +2013,10 @@ impl Profile {
                 }
             }));
         }
+        if !self.inner.viewer() {
+            let (weak, cancel) = (Arc::downgrade(&self.inner), running.cancel.clone());
+            tasks.push(tokio::spawn(Self::watch_full_storage(weak, cancel)));
+        }
         // Account events, WebSocket state, floors, staging clean-up.
         {
             let weak = Arc::downgrade(&self.inner);
@@ -2916,6 +2920,7 @@ impl Profile {
         rule: SourceRule,
     ) -> AppResult<NodeId> {
         self.ensure_writable()?;
+        self.ensure_room()?;
         let name = match name {
             Some(n) => n.to_owned(),
             None => source
@@ -2951,6 +2956,7 @@ impl Profile {
         modified_ms: u64,
     ) -> AppResult<NodeId> {
         self.ensure_writable()?;
+        self.ensure_room()?;
         if (data.len() as u64) < self.inner.config.engine.pack_threshold {
             return self
                 .submit_one(Intent::CreateFile {
@@ -3003,6 +3009,7 @@ impl Profile {
     /// [`AppError::Rejected`], local file failures.
     pub async fn update_file(&self, node: NodeId, source: &Path) -> AppResult<()> {
         self.ensure_writable()?;
+        self.ensure_room()?;
         let (content, modified_ms, staged) = self.content_for(source, SourceRule::Any).await?;
         let digest = Some(content.digest());
         let r = self.submit_one(Intent::UpdateFile { node, content, modified_ms, digest }).await;
@@ -3050,6 +3057,7 @@ impl Profile {
         rule: SourceRule,
     ) -> AppResult<NodeId> {
         self.ensure_writable()?;
+        self.ensure_room()?;
         let r = self.inner.running()?;
         let (content, modified_ms, staged) = self.content_for(source, rule).await?;
         let digest = Some(content.digest());
